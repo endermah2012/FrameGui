@@ -13,7 +13,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use tauri::Emitter as _;
 
-use framegui_lib::{cache, worldstate};
+use framegui_lib::{cache, itemdb, worldstate};
 
 /// Read the cache and return the full state (inventory + assembly).
 /// `cache_path`/`key_hex`/`iv_hex` may be empty (auto-detect + defaults).
@@ -56,6 +56,15 @@ async fn get_worldstate(force: bool) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || worldstate::get(force))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Batch item metadata (EN/RU names + icon file names) from AlecaFrame's
+/// cachedData folder. Heavy one-time load happens on a blocking thread.
+#[tauri::command]
+async fn get_item_meta(types: Vec<String>) -> Result<std::collections::HashMap<String, itemdb::ItemMeta>, String> {
+    tauri::async_runtime::spawn_blocking(move || itemdb::meta_for(&types))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 // ---------- cache file watcher ----------
@@ -182,6 +191,7 @@ fn main() {
             get_state,
             get_worldstate,
             cache_info,
+            get_item_meta,
             watch_dir
         ])
         .setup(move |app| {

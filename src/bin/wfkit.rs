@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
-use framegui_lib::{assembly, cache, model};
+use framegui_lib::{assembly, cache, itemdb, model};
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1)) {
@@ -20,6 +20,7 @@ struct Args {
     cache_path: Option<String>,
     key_hex: String,
     iv_hex: String,
+    meta_types: Vec<String>,
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -28,6 +29,7 @@ enum Command {
     Inventory,
     Assembly,
     Worldstate,
+    ItemMeta,
 }
 
 fn parse_args(argv: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -36,6 +38,7 @@ fn parse_args(argv: impl Iterator<Item = String>) -> Result<Args, String> {
         cache_path: None,
         key_hex: cache::DEFAULT_KEY_HEX.to_string(),
         iv_hex: cache::DEFAULT_IV_HEX.to_string(),
+        meta_types: Vec::new(),
     };
     let mut it = argv.peekable();
     if let Some(first) = it.peek() {
@@ -46,6 +49,7 @@ fn parse_args(argv: impl Iterator<Item = String>) -> Result<Args, String> {
                 "inventory" => Command::Inventory,
                 "assembly" => Command::Assembly,
                 "worldstate" => Command::Worldstate,
+                "meta" => Command::ItemMeta,
                 other => return Err(format!("unknown command '{other}' (see --help)")),
             };
         }
@@ -55,6 +59,10 @@ fn parse_args(argv: impl Iterator<Item = String>) -> Result<Args, String> {
             "-h" | "--help" => {
                 print_help();
                 std::process::exit(0);
+            }
+            // `meta` takes trailing positional ItemType arguments.
+            _ if args.command == Command::ItemMeta && !arg.starts_with('-') => {
+                args.meta_types.push(arg);
             }
             "--cache" => {
                 args.cache_path = Some(it.next().ok_or("--cache needs a path")?);
@@ -77,6 +85,26 @@ fn run(argv: impl Iterator<Item = String>) -> Result<(), String> {
     if args.command == Command::Worldstate {
         let ws = framegui_lib::worldstate::get(true)?;
         println!("{}", serde_json::to_string_pretty(&ws).map_err(|e| e.to_string())?);
+        return Ok(());
+    }
+
+    if args.command == Command::ItemMeta {
+        let types = args.meta_types.clone();
+        if types.is_empty() {
+            return Err("meta needs at least one ItemType argument, e.g.\n    wfkit meta /Lotus/Powersuits/Frost/FrostPrime".to_string());
+        }
+        let metas = itemdb::meta_for(&types);
+        for ty in &types {
+            match metas.get(ty) {
+                Some(m) => {
+                    let name = m.name.as_deref().unwrap_or("—");
+                    let ru = m.ru.as_deref().unwrap_or("—");
+                    let pic = m.pic.as_deref().unwrap_or("—");
+                    println!("{ty}\n    en: {name}\n    ru: {ru}\n    pic: {pic}");
+                }
+                None => println!("{ty}\n    (no metadata found)"),
+            }
+        }
         return Ok(());
     }
 
@@ -108,7 +136,8 @@ fn print_help() {
     println!("    report       Structure overview of the decrypted WorldState (default)");
     println!("    inventory    Structured inventory summary");
     println!("    assembly     Parts / blueprints analysis (what can be assembled)");
-    println!("    worldstate   Fetch live worldstate from warframestat.us (cached 2 min)\n");
+    println!("    worldstate   Fetch live worldstate from warframestat.us (cached 2 min)");
+    println!("    meta <TYPE>  Look up EN/RU names + icon file for one or more ItemTypes\n");
     println!("OPTIONS:");
     println!("    --cache <PATH>   Path to lastData.dat (default: %LOCALAPPDATA%/AlecaFrame)");
     println!("    --key-hex <HEX>  Override the 32-hex-char AES key");

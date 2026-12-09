@@ -8,6 +8,7 @@
 
 pub mod assembly;
 pub mod cache;
+pub mod itemdb;
 pub mod model;
 pub mod worldstate;
 

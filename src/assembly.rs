@@ -61,6 +61,9 @@ pub struct PartSlot {
     pub state: PartState,
     /// Owned copy count (0 when the slot is not `Owned`).
     pub count: i64,
+    /// Real game `ItemType` behind this slot, when known — lets the UI show
+    /// localized names and icons for the concrete part.
+    pub item_type: Option<String>,
 }
 
 /// A Warframe / weapon / companion that can be assembled from parts.
@@ -179,15 +182,27 @@ fn kind_of(item_type: &str) -> SetKind {
 /// Accumulator while scanning parts and blueprints.
 struct Group {
     display_stem: String,
-    /// token -> (state, count); Owned beats Blueprint.
-    slots: std::collections::BTreeMap<String, (PartState, i64)>,
+    /// token -> (state, count, item_type); Owned beats Blueprint.
+    slots: std::collections::BTreeMap<String, (PartState, i64, Option<String>)>,
     /// Physical tokens seen for this set (for gun/melee detection).
     tokens: Vec<String>,
 }
 
 impl Group {
-    fn set_slot(&mut self, token: &str, state: PartState, count: i64) {
-        let entry = self.slots.entry(token.to_string()).or_insert((state, 0));
+    fn set_slot(&mut self, token: &str, state: PartState, count: i64, item_type: &str) {
+        let entry = self.slots.entry(token.to_string()).or_insert((state, 0, None));
+        // Prefer the concrete part's type over its blueprint's type.
+        let better = match &entry.2 {
+            None => true,
+            Some(prev) => {
+                let prev_is_bp = prev.ends_with("Blueprint");
+                let cur_is_bp = item_type.ends_with("Blueprint");
+                prev_is_bp && !cur_is_bp
+            }
+        };
+        if better {
+            entry.2 = Some(item_type.to_string());
+        }
         // Upgrade Blueprint -> Owned, keep the max count.
         if state == PartState::Owned || entry.0 == PartState::Owned {
             entry.0 = PartState::Owned;
@@ -219,20 +234,14 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             tokens: Vec::new(),
         });
         match (&c.slot, c.blueprint) {
-            (Some(tok), false) => g.set_slot(tok, PartState::Owned, count),
+            (Some(tok), false) => g.set_slot(tok, PartState::Owned, count, item_type),
             (Some(tok), true) => {
                 // A part blueprint, e.g. AmbassadorBarrelBlueprint.
-                let e = g.slots.entry(tok.clone()).or_insert((PartState::Blueprint, 0));
-                if e.0 != PartState::Owned {
-                    e.0 = PartState::Blueprint;
-                }
-                if !g.tokens.contains(tok) {
-                    g.tokens.push(tok.clone());
-                }
+                g.set_slot(tok, PartState::Blueprint, 0, item_type);
             }
             // Main item blueprint: binary slot, owned = you have it.
             (None, true) => {
-                g.set_slot("Blueprint", PartState::Owned, 1);
+                g.set_slot("Blueprint", PartState::Owned, 1, item_type);
             }
             (None, false) => {}
         }
@@ -300,15 +309,16 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         let parts: Vec<PartSlot> = canonical
             .iter()
             .map(|tok| {
-                let (state, count) = g
+                let (state, count, item_type) = g
                     .slots
                     .get(tok)
-                    .copied()
-                    .unwrap_or((PartState::Missing, 0));
+                    .cloned()
+                    .unwrap_or((PartState::Missing, 0, None));
                 PartSlot {
                     token: tok.clone(),
                     state,
                     count,
+                    item_type,
                 }
             })
             .collect();

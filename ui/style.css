@@ -169,7 +169,13 @@ h2.section {
   border-radius: var(--radius);
   padding: 8px 12px;
 }
-.item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v0.4: item icons from the CDN; hidden on error via onerror=remove() */
+.item .ico, .item .ico-missing {
+  width: 28px; height: 28px; flex-shrink: 0;
+  object-fit: contain; border-radius: 4px;
+  background: rgba(255,255,255,0.04);
+}
+.item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .count {
   color: var(--gold);
   font-weight: 600;
@@ -323,7 +329,9 @@ h2.section {
 .card.set.is-buildable { border-color: var(--accent); }
 .badge.build { background: #1d2b3a; color: var(--accent); }
 
-.parts li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.parts li { display: flex; align-items: center; gap: 6px; padding: 2px 0; overflow: hidden; }
+.parts li span.txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts li .ico { width: 18px; height: 18px; flex-shrink: 0; object-fit: contain; border-radius: 3px; }
 .parts li .pm { width: 14px; text-align: center; }
 .parts li.p-missing { color: var(--muted); opacity: 0.55; }
 .parts li.p-bp { color: var(--text); }

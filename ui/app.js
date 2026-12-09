@@ -203,6 +203,7 @@ const state = {
   query: "",
   lang: localStorage.getItem(LANG_KEY) || "ru",
   cacheInfo: null,
+  meta: {},           // itemType -> { name, ru, pic }
 };
 
 // ---------- helpers ----------
@@ -226,6 +227,71 @@ function prettyName(type) {
   return last
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+}
+
+// ---------- item metadata (names + icons from AlecaFrame cachedData) ----------
+
+const CDN_IMG = "https://cdn.warframestat.us/img/";
+
+function meta(type) { return state.meta[type] || null; }
+
+/** Localized display name: RU name → EN name → camelCase fallback. */
+function nameFor(type) {
+  const m = meta(type);
+  if (m) {
+    if (state.lang === "ru" && m.ru) return m.ru;
+    if (m.name) return m.name;
+    if (m.ru) return m.ru;
+  }
+  return prettyName(type);
+}
+
+/** True if the item matches the search query in either language. */
+function matchesQuery(type, q) {
+  if (!q) return true;
+  const m = meta(type);
+  return norm(prettyName(type)).includes(q)
+    || norm(m?.name).includes(q)
+    || norm(m?.ru).includes(q);
+}
+
+/** Search a set by its localized name plus every part's name. */
+function setNameMatches(s, q) {
+  if (norm(s.name).includes(q)) return true;
+  for (const p of s.parts || []) {
+    if (p.itemType && matchesQuery(p.itemType, q)) return true;
+  }
+  return false;
+}
+
+/** Lazy-loaded icon; on error (offline / unknown pic) collapses to nothing. */
+function iconHtml(type) {
+  const pic = meta(type)?.pic;
+  if (!pic) return "";
+  const url = CDN_IMG + encodeURIComponent(pic);
+  return `<img class="ico" loading="lazy" src="${url}" alt="" `
+    + `onerror="this.remove()" referrerpolicy="no-referrer">`;
+}
+
+async function loadItemMeta() {
+  const g = state.game;
+  if (!g) return;
+  const types = new Set();
+  const add = (t) => { if (t) types.add(t); };
+  for (const s of g.inventory?.mods || []) add(s.itemType);
+  for (const s of g.inventory?.consumables || []) add(s.itemType);
+  for (const s of g.inventory?.misc || []) add(s.itemType);
+  for (const x of g.inventory?.quests || []) add(x.itemType);
+  for (const e of g.inventory?.equipment || []) add(e.itemType);
+  for (const set of g.assembly?.sets || []) {
+    for (const p of set.parts || []) add(p.itemType);
+  }
+  try {
+    state.meta = await invoke("get_item_meta", { types: [...types] });
+  } catch (e) {
+    console.warn("item meta unavailable:", e);
+    state.meta = {};
+  }
 }
 
 function isPrime(name) { return /prime/i.test(name || ""); }
@@ -274,6 +340,7 @@ async function loadState() {
       ivHex: s.ivHex || null,
     });
     setStatus(`${t("updated")} ${new Date().toLocaleTimeString(locale())}`);
+    await loadItemMeta();
     try {
       const info = await invoke("cache_info", { cachePath: s.cachePath || null });
       state.cacheInfo = info;
@@ -344,11 +411,11 @@ function renderInventory() {
   let shown = 0;
 
   const stackBody = (stacks) => {
-    const list = (stacks || []).filter((s) => !q || norm(prettyName(s.itemType)).includes(q));
+    const list = (stacks || []).filter((s) => matchesQuery(s.itemType, q));
     shown += list.length;
     if (!list.length) return `<div class="empty small">${esc(t("nothing_found"))}</div>`;
     return `<div class="grid">` + list
-      .map((s) => `<div class="item"><span class="name" title="${esc(s.itemType)}">${esc(prettyName(s.itemType))}</span>
+      .map((s) => `<div class="item">${iconHtml(s.itemType)}<span class="name" title="${esc(s.itemType)}">${esc(nameFor(s.itemType))}</span>
         <span class="count">${fmt(s.itemCount)}</span></div>`)
       .join("") + `</div>`;
   };
@@ -359,11 +426,11 @@ function renderInventory() {
     ["misc", t("sec_misc"), stackBody(inv.misc), t("empty_misc")],
   ];
 
-  const quests = (inv.quests || []).filter((x) => !q || norm(prettyName(x.itemType)).includes(q));
+  const quests = (inv.quests || []).filter((x) => matchesQuery(x.itemType, q));
   const done = quests.filter((x) => x.completed).length;
   defs.push(["quests", t("sec_quests"),
     `<div class="grid">` + quests
-      .map((x) => `<div class="item"><span class="name">${esc(prettyName(x.itemType))}</span>
+      .map((x) => `<div class="item">${iconHtml(x.itemType)}<span class="name">${esc(nameFor(x.itemType))}</span>
         <span class="count ${x.completed ? "ok" : ""}">${x.completed ? "✓" : "…"}</span></div>`)
       .join("") + `</div>`,
     ""]);
@@ -411,13 +478,13 @@ function renderLoadout() {
   for (const cat of present) {
     if (state.cat !== "all" && state.cat !== cat) continue;
     const items = (byCategory[cat] || []).filter(
-      (it) => (!state.primeOnly || isPrime(it.itemType)) && (!q || norm(prettyName(it.itemType)).includes(q))
+      (it) => (!state.primeOnly || isPrime(it.itemType)) && matchesQuery(it.itemType, q)
     );
     if (!items.length) continue;
     shown += items.reduce((a, it) => a + it.count, 0);
     const cards = items
       .map((it) => `<div class="item eq ${isPrime(it.itemType) ? "prime" : ""}">
-        <span class="name" title="${esc(it.itemType)}">${esc(prettyName(it.itemType))}
+        ${iconHtml(it.itemType)}<span class="name" title="${esc(it.itemType)}">${esc(nameFor(it.itemType))}
         ${it.count > 1 ? `<span class="mult">×${it.count}</span>` : ""}</span>
         <span class="xp">${esc(fmtCompact(it.xp))} XP</span></div>`)
       .join("");
@@ -451,7 +518,7 @@ function renderAssembly() {
     const sets = asm.sets
       .filter((s) => s.kind === kind)
       .filter((s) => !state.primeOnly || s.prime)
-      .filter((s) => !q || norm(s.name).includes(q));
+      .filter((s) => !q || setNameMatches(s, q));
     if (!sets.length) continue;
     shown += sets.length;
 
@@ -466,7 +533,8 @@ function renderAssembly() {
           .map((p) => {
             const count = p.state === "owned" && p.count > 1 ? `<span class="qty">×${fmt(p.count)}</span>` : "";
             const mark = p.state === "owned" ? "✓" : p.state === "blueprint" ? "◻" : "·";
-            return `<li class="${stateClass[p.state]}"><span class="pm">${mark}</span>${esc(partLabel(p.token))}${count}</li>`;
+            const label = p.itemType ? nameFor(p.itemType) : partLabel(p.token);
+            return `<li class="${stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${iconHtml(p.itemType)}<span class="txt">${esc(label)}</span>${count}</li>`;
           })
           .join("");
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
