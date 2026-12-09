@@ -54,6 +54,7 @@ pub enum PartState {
 
 /// One slot of a set, e.g. the Barrel of a gun or the Chassis of a Warframe.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PartSlot {
     /// Canonical token, e.g. `Barrel`, `Neuroptics`, `Blueprint`.
     /// The UI translates it to a localized label.
@@ -68,6 +69,7 @@ pub struct PartSlot {
 
 /// A Warframe / weapon / companion that can be assembled from parts.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AssemblySet {
     pub kind: SetKind,
     /// Display name in game spelling, e.g. `Akarius Prime`.
@@ -95,6 +97,7 @@ pub struct AssemblySet {
 
 /// Full analysis result.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AssemblyReport {
     pub sets: Vec<AssemblySet>,
 }

@@ -270,7 +270,7 @@ function matchesQuery(type, q) {
 /** Search a set by its localized name plus every part's name. */
 function setNameMatches(s, q) {
   if (norm(s.name).includes(q)) return true;
-  if (s.name_ru && norm(s.name_ru).includes(q)) return true;
+  if (s.nameRu && norm(s.nameRu).includes(q)) return true;
   for (const p of s.parts || []) {
     if (p.itemType && matchesQuery(p.itemType, q)) return true;
   }
@@ -416,7 +416,7 @@ function sectionHtml(key, title, count, bodyHtml, open = false) {
 
 /** Localized name of an assembled set (RU name when available). */
 function setLabel(s) {
-  if (state.lang === "ru" && s.name_ru) return s.name_ru;
+  if (state.lang === "ru" && s.nameRu) return s.nameRu;
   return s.name;
 }
 
