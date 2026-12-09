@@ -39,7 +39,16 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
         // the finished item's game path from the item DB.
         if s.kind == assembly::SetKind::Weapon && s.weapon_class.is_none() {
             if let Some(u) = itemdb::unique_for_stem_pub(&s.stem, s.prime) {
-                s.weapon_class = class_from_path(&u);
+                // The DB category is authoritative; paths only as fallback.
+                s.weapon_class = itemdb::class_of_unique(&u)
+                    .map(|c| match c {
+                        itemdb::CatalogClass::Primary => "primary",
+                        itemdb::CatalogClass::Secondary => "secondary",
+                        itemdb::CatalogClass::Melee => "melee",
+                        itemdb::CatalogClass::Warframe => "melee",
+                    })
+                    .map(str::to_string)
+                    .or_else(|| class_from_path(&u));
             }
         }
     }
@@ -63,6 +72,28 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
 /// does **not** own yet, as fully-missing sets — the assembly tab doubles as
 /// a "collect everything" wishlist. Existing sets (grouped from owned
 /// blueprints/parts) and owned finished items are skipped.
+/// Warframes that exist in the game data but can never be assembled: the
+/// preorder-only Excalibur Prime, the quest-only Umbra variant, the Helminth
+/// "mechanic" pseudo-frame and unreleased internal codenames.
+const EXCLUDED_FRAMES: &[&str] = &[
+    "Excalibur Prime",
+    "Helminth",
+    "Bonewidow",
+    "Follie",
+    "Narin",
+    "Temple",
+    "Uriel",
+    "Sirius & Orion",
+];
+
+/// True for weapons that cannot be crafted at all: Kuva/Tenet/Coda drop from
+/// bosses, Mk1 weapons are bought, not built.
+fn uncraftable_weapon(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("kuva ") || n.contains(" tenet ") || n.contains(" coda ")
+        || n.starts_with("mk1") || n.ends_with(" Umbra")
+}
+
 pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
     use assembly::{PartSlot, PartState, SetKind};
     use itemdb::CatalogClass;
@@ -87,6 +118,12 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         if key.is_empty() || !added_names.insert(key.clone()) || covered.contains(&key) {
             continue;
         }
+        if e.class == CatalogClass::Warframe && EXCLUDED_FRAMES.contains(&e.name.as_str()) {
+            continue;
+        }
+        if e.class != CatalogClass::Warframe && uncraftable_weapon(&e.name) {
+            continue;
+        }
         // Skip when an existing set already resolves to this exact item.
         let stem = e.name.trim_end_matches(" Prime").to_string();
         if let Some(u) = itemdb::unique_for_stem_pub(&stem, prime) {
@@ -106,13 +143,20 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::Melee => Some("melee".to_string()),
         };
 
-        // Slots from the item's own component list; fall back to the canonical
-        // slot template for that kind of item.
+        // Slots come from the item's own component list. An entry whose
+        // components contain no real physical part (legacy/preorder frames,
+        // Equinox's metamorph bits, mechanic pseudo-frames…) is not a
+        // buildable set and is skipped entirely.
         let mut parts: Vec<PartSlot> = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut has_physical = false;
         for comp in &e.components {
             let Some(c) = assembly::classify(comp) else { continue };
-            let token = c.slot.clone().unwrap_or_else(|| "Blueprint".to_string());
+            let token = match &c.slot {
+                Some(tok) => { has_physical = true; tok.clone() }
+                None if c.blueprint => "Blueprint".to_string(),
+                None => continue,
+            };
             if !seen.insert(token.clone()) {
                 continue;
             }
@@ -123,24 +167,8 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                 item_type: Some(comp.clone()),
             });
         }
-        if parts.is_empty() {
-            let slots: &[&str] = match kind {
-                SetKind::Warframe => assembly::WARFRAME_SLOTS,
-                SetKind::Weapon if weapon_class.as_deref() == Some("melee") => assembly::MELEE_SLOTS,
-                _ => {
-                    if matches!(kind, SetKind::Weapon) {
-                        assembly::GUN_SLOTS
-                    } else {
-                        &[]
-                    }
-                }
-            };
-            parts = slots.iter().map(|t| PartSlot {
-                token: (*t).to_string(),
-                state: PartState::Missing,
-                count: 0,
-                item_type: None,
-            }).collect();
+        if !has_physical {
+            continue;
         }
 
         asm.sets.push(assembly::AssemblySet {
@@ -160,17 +188,44 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
     }
 }
 
-/// Primary/Secondary/Melee from a finished item's game path.
+/// Primary/Secondary/Melee/Archwing from a finished item's game path.
+/// Game paths use both singular and plural ("/Rifle/" vs "/LongGuns/").
 fn class_from_path(unique: &str) -> Option<String> {
     let l = unique.to_lowercase();
-    if l.contains("/melee/") || l.contains("/fedgloves/") {
+    if l.contains("/melee") || l.contains("/fedgloves") {
         Some("melee".to_string())
-    } else if l.contains("/longguns/") || l.contains("/bows/") || l.contains("/rifles/") || l.contains("/shotguns/") {
+    } else if (l.contains("/archgun") || l.contains("/archwing")) && !l.contains("/mechs/") {
+        Some("archwing".to_string())
+    } else if l.contains("/longgun") || l.contains("/bow") || l.contains("/rifle") || l.contains("/shotgun") || l.contains("/launcher") {
         Some("primary".to_string())
-    } else if l.contains("/pistols/") || l.contains("/throwingweapons/") {
+    } else if l.contains("/pistol") || l.contains("/throwingweapon") {
         Some("secondary".to_string())
     } else {
         None
+    }
+}
+
+/// Finished items often live under internal names (`Cyte09` →
+/// `/Lotus/Powersuits/Frumentarius/Frumentarius`), so a set grouped under
+/// `Cyte09` never matched the owned `Frumentarius`. Resolve every unowned
+/// set through the item DB and mark it owned when the player has it.
+pub fn mark_alias_owned(asm: &mut assembly::AssemblyReport, inv: &model::Inventory) {
+    let xp_by_type: std::collections::HashMap<&str, Option<u64>> = inv
+        .equipment
+        .iter()
+        .filter_map(|e| e.item.item_type.as_deref().map(|t| (t, e.item.xp)))
+        .collect();
+    for s in &mut asm.sets {
+        if s.owned {
+            continue;
+        }
+        let Some(u) = itemdb::unique_for_stem_pub(&s.stem, s.prime) else { continue };
+        if !asm.owned_uniques.contains(&u) {
+            continue;
+        }
+        s.owned = true;
+        s.owned_item_type = Some(u.clone());
+        s.xp = xp_by_type.get(u.as_str()).copied().flatten();
     }
 }
 
@@ -212,6 +267,7 @@ pub fn load_state(cache_path: Option<&str>, key_hex: &str, iv_hex: &str) -> Resu
     let mut asm = assembly::analyze(root_obj);
     add_missing_sets(&mut asm);
     enrich_sets(&mut asm);
+    mark_alias_owned(&mut asm, &inventory);
     Ok(GameState {
         inventory,
         assembly: asm,

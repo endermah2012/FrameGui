@@ -41,11 +41,21 @@ const I18N = {
     sec_all: "Всё",
     sec_mods: "Моды",
     sec_consumables: "Расходники",
-    sec_misc: "Прочее",
+    sec_misc: "Ресурсы",
     sec_quests: "Квесты",
+    sec_abilities: "Способности",
+    mod_warframe: "Моды варфреймов",
+    mod_weapon: "Моды оружия",
+    mod_archwing: "Моды арчвингов",
+    mod_sentinel: "Сентинелы и питомцы",
+    mod_stance: "Стойки",
+    mod_augment: "Аугменты",
+    mod_magus: "Магус-арканы",
+    mod_other: "Прочие улучшения",
     empty_mods: "Модов нет",
     empty_consumables: "Расходников нет",
-    empty_misc: "Нет записей",
+    empty_misc: "Нет ресурсов",
+    empty_abilities: "Нет открытых способностей",
     empty_equip: "Экипировка не найдена",
     empty_sets: "Нет собираемых предметов",
     badge_owned: "В инвентаре",
@@ -58,9 +68,12 @@ const I18N = {
     grp_secondary: "Вторичное оружие",
     grp_melee: "Оружие ближнего боя",
     grp_weap_other: "Прочее оружие",
+    grp_archwing: "Оружие арчвингов",
     badge_have: "Есть",
     junk_spectres: "Спектры",
-    junk_materials: "Материалы Деймоса и Эйдолона",
+    junk_materials: "Самоцветы и руды (Деймос, Эйдолон)",
+    junk_mechs: "Некравехи",
+    junk_archwing: "Детали арчвингов",
     junk_pets: "Питомцы",
     junk_abilities: "Способности",
     junk_other: "Разное",
@@ -121,11 +134,21 @@ const I18N = {
     sec_all: "All",
     sec_mods: "Mods",
     sec_consumables: "Consumables",
-    sec_misc: "Misc",
+    sec_misc: "Resources",
     sec_quests: "Quests",
+    sec_abilities: "Unlocks",
+    mod_warframe: "Warframe Mods",
+    mod_weapon: "Weapon Mods",
+    mod_archwing: "Archwing Mods",
+    mod_sentinel: "Sentinels & Pets",
+    mod_stance: "Stances",
+    mod_augment: "Augments",
+    mod_magus: "Magus Arcanes",
+    mod_other: "Other Upgrades",
     empty_mods: "No mods",
     empty_consumables: "No consumables",
-    empty_misc: "No entries",
+    empty_misc: "No resources",
+    empty_abilities: "No unlocks yet",
     empty_equip: "No equipment found",
     empty_sets: "Nothing to assemble",
     badge_owned: "In inventory",
@@ -138,12 +161,15 @@ const I18N = {
     grp_secondary: "Secondary Weapons",
     grp_melee: "Melee Weapons",
     grp_weap_other: "Other Weapons",
+    grp_archwing: "Archwing Weapons",
     badge_have: "Owned",
     junk_spectres: "Spectres",
-    junk_materials: "Deimos & Eidolon Materials",
+    junk_materials: "Gems & Ores (Deimos, Eidolon)",
+    junk_mechs: "Necramechs",
+    junk_archwing: "Archwing Parts",
     junk_pets: "Pets",
     junk_abilities: "Ability Overrides",
-    junk_other: "Misc Crafting",
+    junk_other: "Misc",
     baro_wares: "Baro Ki'Teer's Wares",
     cyc_title: "Planet cycles",
     ev_title: "Events",
@@ -317,6 +343,7 @@ async function loadItemMeta() {
   const add = (t) => { if (t) types.add(t); };
   for (const s of g.inventory?.mods || []) add(s.itemType);
   for (const s of g.inventory?.consumables || []) add(s.itemType);
+  for (const s of g.inventory?.abilities || []) add(s.itemType);
   for (const s of g.inventory?.misc || []) add(s.itemType);
   for (const x of g.inventory?.quests || []) add(x.itemType);
   for (const e of g.inventory?.equipment || []) add(e.itemType);
@@ -486,20 +513,37 @@ function renderInventory() {
       .join("") + `</div>`;
   };
 
-  const defs = [
-    ["mods", t("sec_mods"), stackBody(inv.mods), t("empty_mods")],
-    ["consumables", t("sec_consumables"), stackBody(inv.consumables), t("empty_consumables")],
-    ["misc", t("sec_misc"), stackBody(inv.misc), t("empty_misc")],
+  // The RawUpgrades array mixes warframe/weapon mods, stances, augments,
+  // sentinel & pet precepts and magus arcanes — split them by path.
+  const modGroups = [
+    { key: "mod_warframe", label: t("mod_warframe"), test: (ty) => /\/mods\/(warframe|sets|aura)\//i.test(ty) },
+    { key: "mod_weapon", label: t("mod_weapon"), test: (ty) => /\/mods\/(rifle|pistol|shotgun|melee)\//i.test(ty) || /dualsource/i.test(ty) },
+    { key: "mod_archwing", label: t("mod_archwing"), test: (ty) => /\/mods\/archwing\//i.test(ty) },
+    { key: "mod_sentinel", label: t("mod_sentinel"), test: (ty) => /\/mods\/sentinel\//i.test(ty) || /sentinelprecepts|petprecepts|\/friendly\/pets\//i.test(ty) },
+    { key: "mod_stance", label: t("mod_stance"), test: (ty) => /meleetre/i.test(ty) },
+    { key: "mod_augment", label: t("mod_augment"), test: (ty) => /augmentcard/i.test(ty) },
+    { key: "mod_magus", label: t("mod_magus"), test: (ty) => /\/cosmeticenhancers\//i.test(ty) },
+    { key: "mod_other", label: t("mod_other"), test: () => true },
   ];
+  const defs = [];
+  for (const g of modGroups) {
+    const list = (inv.mods || []).filter((s) => g.test(s.itemType));
+    if (!list.length) continue;
+    defs.push([g.key, g.label, stackBody(list), t("empty_mods")]);
+  }
+  defs.push(["consumables", t("sec_consumables"), stackBody(inv.consumables), t("empty_consumables")]);
+  defs.push(["misc", t("sec_misc"), stackBody(inv.misc), t("empty_misc")]);
 
   const quests = (inv.quests || []).filter((x) => matchesQuery(x.itemType, q));
-  const done = quests.filter((x) => x.completed).length;
   defs.push(["quests", t("sec_quests"),
     `<div class="grid">` + quests
       .map((x) => `<div class="item">${iconHtml(x.itemType)}<span class="name">${esc(nameFor(x.itemType))}</span>
         <span class="count ${x.completed ? "ok" : ""}">${x.completed ? "✓" : "…"}</span></div>`)
       .join("") + `</div>`,
     ""]);
+
+  // One-time unlocks (summons, auto-hack, air support…) — next to quests.
+  defs.push(["abilities", t("sec_abilities"), stackBody(inv.abilities), t("empty_abilities")]);
 
   const visible = defs.filter((d) => state.cat === "all" || state.cat === d[0]);
   const chips = [{ key: "all", label: t("sec_all") }]
@@ -630,6 +674,7 @@ function renderAssembly() {
     { key: "primary", label: t("grp_primary"), test: (s) => s.kind === "weapon" && s.weaponClass === "primary" },
     { key: "secondary", label: t("grp_secondary"), test: (s) => s.kind === "weapon" && s.weaponClass === "secondary" },
     { key: "melee", label: t("grp_melee"), test: (s) => s.kind === "weapon" && s.weaponClass === "melee" },
+    { key: "archwing", label: t("grp_archwing"), test: (s) => s.kind === "weapon" && s.weaponClass === "archwing" },
     { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" },
     { key: "weapother", label: t("grp_weap_other"), test: (s) => s.kind === "weapon" && !s.weaponClass },
     { key: "other", label: t("kind_other"), test: (s) => s.kind === "other" },
@@ -711,8 +756,10 @@ function picHtml(pic) {
 function junkGroupOf(o) {
   const ty = (o.itemType || "").toLowerCase();
   if (ty.includes("/recipes/components/")) return "spectres";
-  if (ty.includes("deimosrecipes") || ty.includes("eidolonrecipes")) return "materials";
-  if (/kubrow|zanuka|moa|synthicator|pet/.test(ty)) return "pets";
+  if (ty.includes("/mechs/")) return "mechs";
+  if (ty.includes("archwing")) return "archwing";
+  if (ty.includes("prospecting") || ty.includes("deimosrecipes") || ty.includes("eidolonrecipes")) return "materials";
+  if (/kubrow|zanuka|moa|synthicator|mantys|pet/.test(ty)) return "pets";
   if (ty.includes("abilityoverrides")) return "abilities";
   return "other";
 }
@@ -725,7 +772,7 @@ function renderJunk() {
   const others = (asm.others || []).filter((o) =>
     !q || norm(o.nameRu || "").includes(q) || norm(o.name).includes(q));
 
-  const order = ["spectres", "materials", "pets", "abilities", "other"];
+  const order = ["spectres", "materials", "mechs", "archwing", "pets", "abilities", "other"];
   let html = "";
   let shown = 0;
   for (const key of order) {

@@ -43,7 +43,21 @@ const SET_DIRS: &[&str] = &[
 
 /// Internal placeholder stems that are not real, obtainable items
 /// (unreleased Warframes / quest trinkets found in the game files).
-const JUNK_STEMS: &[&str] = &["anima", "animus", "hunhowtrinket"];
+const JUNK_STEMS: &[&str] = &[
+    "anima",
+    "animus",
+    "hunhowtrinket",
+    // Unreleased internal codenames found in the game files — the player can
+    // own their blueprints from data dumps, but they are not real frames yet.
+    "narin",
+    "uriel",
+    "temple",
+    "follie",
+    "bonewidow",
+    // Sentinel weapons — not tracked at all (they level with the companion).
+    "gremlin",
+    "dethcube",
+];
 
 /// Which group a set belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -152,14 +166,18 @@ fn weapon_class<'a>(paths: impl Iterator<Item = &'a str>, tokens: &[String]) -> 
     let mut cls: Option<&'static str> = None;
     for p in paths {
         let l = p.to_lowercase();
-        if l.contains("/melee/") || l.contains("/fedgloves/") {
+        // Game paths use both singular and plural ("/Rifle/", "/LongGuns/").
+        if l.contains("/melee") || l.contains("/fedgloves") {
             cls = Some("melee");
             break;
         }
-        if l.contains("/longguns/") || l.contains("/bows/") || l.contains("/rifles/") || l.contains("/shotguns/") {
+        if (l.contains("/archgun") || l.contains("/archwing")) && !l.contains("/mechs/") {
+            cls.get_or_insert("archwing");
+        }
+        if l.contains("/longgun") || l.contains("/bow") || l.contains("/rifle") || l.contains("/shotgun") || l.contains("/launcher") {
             cls.get_or_insert("primary");
         }
-        if l.contains("/pistols/") || l.contains("/throwingweapons/") {
+        if l.contains("/pistol") || l.contains("/throwingweapon") {
             cls.get_or_insert("secondary");
         }
     }
@@ -278,7 +296,14 @@ fn kind_of(item_type: &str) -> SetKind {
     {
         SetKind::Sentinel
     } else {
-        SetKind::Weapon
+        // Archwing *frames* (jetpacks) are not weapons — their paths say
+        // "archwing" without any gun word; real arch-guns don't.
+        let l = item_type.to_lowercase();
+        if l.contains("archwing") && !l.contains("gun") {
+            SetKind::Other
+        } else {
+            SetKind::Weapon
+        }
     }
 }
 
@@ -368,12 +393,11 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         if !item_type.starts_with("/Lotus/Types/Recipes/") || is_sentinel_weapon_part(item_type) {
             return;
         }
-        let junk = match classify(item_type) {
-            None => true,
-            Some(c) => JUNK_STEMS.contains(&c.stem.to_lowercase().as_str()),
-        };
-        if !junk {
-            return;
+        // Only things classify() rejects land here; unreleased/internal
+        // stems are hidden everywhere.
+        match classify(item_type) {
+            None => {}
+            Some(_) => return,
         }
         let Some(last) = item_type.rsplit('/').next() else { return };
         let Some(stem) = last

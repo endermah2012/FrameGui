@@ -89,6 +89,10 @@ pub struct Inventory {
     /// RawUpgrades: mods with copy counts.
     pub mods: Vec<Stack>,
     pub consumables: Vec<Stack>,
+    /// One-time unlockables that live in the consumables array (K-Drive /
+    /// archwing / necramech summons, auto-hack, air support…) — shown as a
+    /// separate "abilities" list next to quests.
+    pub abilities: Vec<Stack>,
     pub misc: Vec<Stack>,
     pub quests: Vec<Quest>,
 }
@@ -165,7 +169,13 @@ impl Inventory {
         }
 
         inv.mods = stacks(obj, "RawUpgrades");
-        inv.consumables = stacks(obj, "Consumables");
+        // Split the consumables array: real consumables vs one-time unlocks.
+        let is_ability = |ty: &str| {
+            ty.contains("Summon") || ty.starts_with("/Lotus/Types/Restoratives/Liset")
+        };
+        let cons = stacks(obj, "Consumables");
+        inv.consumables = cons.iter().filter(|s| !is_ability(&s.item_type)).cloned().collect();
+        inv.abilities = cons.iter().filter(|s| is_ability(&s.item_type)).cloned().collect();
         inv.misc = stacks(obj, "MiscItems");
         inv.quests = obj
             .get("QuestKeys")

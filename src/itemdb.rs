@@ -134,6 +134,9 @@ pub struct CatalogEntry {
 pub struct ItemDb {
     items: HashMap<String, ItemMeta>,
     catalog: Vec<CatalogEntry>,
+    /// Authoritative weapon class (from the Primary/Secondary/Melee DBs) —
+    /// internal game paths often carry no class info at all.
+    class_by_unique: HashMap<String, CatalogClass>,
     /// Lowercased last path segment of *finished* items (no part suffixes)
     /// → their uniqueName. Lets the UI resolve a set's Russian name and icon
     /// from the stem it grouped parts under, e.g. `AHBoltace` → «Телос Болтэс».
@@ -169,6 +172,7 @@ impl ItemDb {
         Self {
             items: HashMap::new(),
             catalog: Vec::new(),
+            class_by_unique: HashMap::new(),
             stem_index: HashMap::new(),
             alias_index: HashMap::new(),
         }
@@ -238,6 +242,7 @@ impl ItemDb {
         //    item, so `WolfFrame` resolves to Voruna's meta.
         let mut aliases: HashMap<String, String> = HashMap::new();
         let mut catalog: Vec<CatalogEntry> = Vec::new();
+        let mut class_by_unique: HashMap<String, CatalogClass> = HashMap::new();
         let mut seen_catalog: std::collections::HashSet<String> = std::collections::HashSet::new();
         for &file in DB_FILES {
             let class = match file {
@@ -252,6 +257,11 @@ impl ItemDb {
             let Ok(entries) = serde_json::from_str::<Vec<DbEntry>>(&text) else { continue };
             for entry in entries {
                 let Some(unique) = entry.unique_name else { continue };
+                if let Some(c) = class {
+                    if c != CatalogClass::Warframe {
+                        class_by_unique.insert(unique.clone(), c);
+                    }
+                }
                 let meta = db.items.entry(unique.clone()).or_default();
                 if meta.name.is_none() {
                     meta.name = entry.name.clone();
@@ -296,6 +306,7 @@ impl ItemDb {
         db.alias_index = aliases;
         catalog.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         db.catalog = catalog;
+        db.class_by_unique = class_by_unique;
 
         // 3) json/lang.json — Russian names (last, so EN/pic above win).
         if let Ok(text) = std::fs::read_to_string(cached_data.join("json").join("lang.json")) {
@@ -393,6 +404,12 @@ pub fn set_meta_for(stem: &str, prime: bool) -> Option<ItemMeta> {
 /// Metadata of a finished item by its exact game path.
 pub fn meta_by_unique(unique: &str) -> Option<ItemMeta> {
     shared_db().items.get(unique).cloned()
+}
+
+/// Authoritative weapon class from the Primary/Secondary/Melee DBs, when the
+/// item is listed there.
+pub fn class_of_unique(unique: &str) -> Option<CatalogClass> {
+    shared_db().class_by_unique.get(unique).copied()
 }
 
 /// The finished-item catalog (all Warframes + Primary/Secondary/Melee weapons
