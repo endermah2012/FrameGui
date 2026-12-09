@@ -34,7 +34,25 @@ header {
   z-index: 10;
 }
 
-.brand { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; }
+.brand { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
+.brand h1 { font-size: 20px; margin: 0; }
+.brand .logo { color: var(--accent); }
+
+.statusbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+main { padding-bottom: 48px; }
 .brand span { color: var(--accent); }
 
 .tabs { display: flex; gap: 4px; flex: 1; }
@@ -50,8 +68,22 @@ header {
 .tab:hover { color: var(--text); background: var(--panel-2); }
 .tab.active { color: var(--accent); background: var(--panel-2); }
 
-.header-right { display: flex; align-items: center; gap: 10px; }
-.status { color: var(--muted); font-size: 12px; }
+.header-right, .actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.status {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 16px 0;
+}
+.refresh {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.refresh:hover { border-color: var(--accent); }
 .btn {
   background: var(--panel-2);
   color: var(--text);
@@ -95,8 +127,8 @@ header {
 .counter { color: var(--muted); font-size: 13px; }
 
 main { padding: 0 16px 32px; }
-.tabpage { display: none; }
-.tabpage.active { display: block; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
 
 .summary { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
 .stat {
@@ -316,3 +348,6 @@ details.fissures > summary:hover { color: var(--text); }
 details.fissures .timer-grid { margin-top: 8px; }
 
 #status.error { color: var(--red); }
+
+/* hidden attribute must win over display rules */
+[hidden] { display: none !important; }
