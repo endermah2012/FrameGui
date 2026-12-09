@@ -65,6 +65,7 @@ const I18N = {
     m_rank: "Ранг {r}/{max}",
     m_left: "осталось {n} {u}",
     m_unit: "ОМ",
+    m_mastered: "Освоено",
     timer_ends: "до конца {t}",
     d: "д", h: "ч", m: "м", s: "с",
     set_lang_title: "Язык интерфейса",
@@ -131,6 +132,7 @@ const I18N = {
     m_rank: "Rank {r}/{max}",
     m_left: "{n} {u} left",
     m_unit: "MP",
+    m_mastered: "Mastered",
     timer_ends: "ends in {t}",
     d: "d", h: "h", m: "m", s: "s",
     set_lang_title: "Interface language",
@@ -268,6 +270,7 @@ function matchesQuery(type, q) {
 /** Search a set by its localized name plus every part's name. */
 function setNameMatches(s, q) {
   if (norm(s.name).includes(q)) return true;
+  if (s.name_ru && norm(s.name_ru).includes(q)) return true;
   for (const p of s.parts || []) {
     if (p.itemType && matchesQuery(p.itemType, q)) return true;
   }
@@ -403,12 +406,30 @@ function wireChips(page) {
     b.addEventListener("click", () => { state.cat = b.dataset.cat; renderAll(); }));
 }
 
-function sectionHtml(key, title, count, bodyHtml) {
-  // Sections are collapsed by default on entry; the browser keeps the user's
-  // open/close state while they stay on the tab.
-  return `<details class="sect" data-sect="${esc(key)}">
+function sectionHtml(key, title, count, bodyHtml, open = false) {
+  // Collapsed by default; open when a filter chip selects a single category.
+  // The browser keeps the user's open/close state while they stay on the tab.
+  return `<details class="sect" data-sect="${esc(key)}"${open ? " open" : ""}>
     <summary>${esc(title)}${count != null ? ` <span class="cnt">${count}</span>` : ""}</summary>
     <div class="sect-body">${bodyHtml}</div></details>`;
+}
+
+/** Localized name of an assembled set (RU name when available). */
+function setLabel(s) {
+  if (state.lang === "ru" && s.name_ru) return s.name_ru;
+  return s.name;
+}
+
+/** Icon of the finished set item: set icon, else the first known part's icon. */
+function setIconHtml(s) {
+  if (s.pic) {
+    return `<img class="ico set-ico" loading="lazy" src="${CDN_IMG}${encodeURIComponent(s.pic)}" `
+      + `alt="" onerror="this.remove()" referrerpolicy="no-referrer">`;
+  }
+  for (const p of s.parts || []) {
+    if (p.itemType && meta(p.itemType)?.pic) return iconHtml(p.itemType);
+  }
+  return "";
 }
 
 // ---------- renderers ----------
@@ -452,7 +473,7 @@ function renderInventory() {
 
   let html = chipsHtml(chips, state.cat);
   html += visible
-    .map((d) => sectionHtml(d[0], d[1], null, d[2] || `<div class="empty small">${esc(d[3])}</div>`))
+    .map((d) => sectionHtml(d[0], d[1], null, d[2] || `<div class="empty small">${esc(d[3])}</div>`, state.cat !== "all"))
     .join("");
 
   page.innerHTML = html;
@@ -538,7 +559,7 @@ function renderLoadout() {
         <span class="mastery ${mi.maxed ? "maxed" : ""}" title="${esc(tip)}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(right)}</span></div>`;
       })
       .join("");
-    html += sectionHtml(cat, categoryLabel(cat), items.length, `<div class="grid">${cards}</div>`);
+    html += sectionHtml(cat, categoryLabel(cat), items.length, `<div class="grid">${cards}</div>`, state.cat !== "all");
   }
 
   if (!html.includes("sect-body") || shown === 0) {
@@ -575,14 +596,26 @@ function renderAssembly() {
     sets.sort((a, b) =>
       (b.owned ? 1 : 0) - (a.owned ? 1 : 0) ||
       ownedParts(b) - ownedParts(a) ||
-      norm(a.name).localeCompare(norm(b.name)));
+      norm(setLabel(a)).localeCompare(norm(setLabel(b))));
     shown += sets.length;
 
     const cards = sets
       .map((s) => {
         // "Prime" is already part of the name — no separate badge.
+        // Owned sets also show whether the item itself is mastered.
+        let masteryBadge = "";
+        if (s.owned && s.ownedItemType && s.xp != null) {
+          const mi = masteryInfo(
+            s.ownedItemType,
+            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : "",
+            s.xp);
+          masteryBadge = mi.maxed
+            ? `<span class="badge ok">✓ ${esc(t("m_mastered"))}</span>`
+            : `<span class="badge mastery-b" title="${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))}</span>`;
+        }
         const badges = [
           s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
+          masteryBadge,
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
           !s.owned && s.parts?.length ? `<span class="badge">${esc(t("parts_count", { n: ownedParts(s), m: s.parts.length }))}</span>` : "",
         ].join("");
@@ -595,11 +628,11 @@ function renderAssembly() {
           })
           .join("");
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
-          <h3>${esc(s.name)} ${badges}</h3>
+          <h3>${setIconHtml(s)}<span class="set-name">${esc(setLabel(s))}</span> ${badges}</h3>
           <ul class="parts">${parts}</ul></div>`;
       })
       .join("");
-    html += sectionHtml(kind, t("kind_" + kind), sets.length, `<div class="grid cards-grid">${cards}</div>`);
+    html += sectionHtml(kind, t("kind_" + kind), sets.length, `<div class="grid cards-grid">${cards}</div>`, state.cat !== "all");
   }
 
   if (!html.includes("sect-body")) {
@@ -652,7 +685,7 @@ const CYCLES = [
       const corpus = c.isCorpus === true || c.state === "corpus";
       return { text: corpus ? (L === "ru" ? "Корпус" : "Corpus") : (L === "ru" ? "Гринир" : "Grineer"),
         cls: corpus ? "day" : "night" }; } },
-  { key: "duviriCycle", icon: "duviri", ru: "Дувари", en: "Duviri",
+  { key: "duviriCycle", icon: "duviri", ru: "Дувири", en: "Duviri",
     state: (c, L) => {
       const map = {
         anger: ["Гнев", "Anger"], chaos: ["Хаос", "Chaos"], calm: ["Спокойствие", "Calm"],

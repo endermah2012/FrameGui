@@ -72,9 +72,21 @@ pub struct AssemblySet {
     pub kind: SetKind,
     /// Display name in game spelling, e.g. `Akarius Prime`.
     pub name: String,
+    /// Raw camelCase stem (`AkariusPrime`) — the UI uses it to resolve the
+    /// localized name and icon of the finished set item.
+    pub stem: String,
     pub prime: bool,
     /// The finished item is in the player's inventory.
     pub owned: bool,
+    /// `ItemType` of the owned finished item (weapon/warframe type), when owned.
+    /// Lets the UI show its rank / mastery instead of a generic name.
+    pub owned_item_type: Option<String>,
+    /// Stored XP of the owned finished item, when known.
+    pub xp: Option<u64>,
+    /// Russian display name from the game's own localization, when known.
+    pub name_ru: Option<String>,
+    /// Icon file name (e.g. `AkariusPrime.png`) for the finished set item.
+    pub pic: Option<String>,
     /// Every slot is owned but the finished item is not (ready to build).
     pub can_build: bool,
     /// All slots of this set, in canonical order.
@@ -265,7 +277,8 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
 
     // Last segments of finished items in the equipment arrays (entries that
     // carry an ItemId). Compared exactly, so "Frost" never matches "FrostPrime".
-    let mut owned_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut owned_names: std::collections::HashMap<String, (String, Option<u64>)> =
+        std::collections::HashMap::new();
     for (_, v) in root.iter() {
         let Some(arr) = v.as_array() else { continue };
         for item in arr {
@@ -274,7 +287,10 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
                 continue;
             }
             if let Some(last) = ty.rsplit('/').next() {
-                owned_names.insert(last.to_lowercase());
+                let xp = item.get("XP").and_then(|v| v.as_u64());
+                owned_names
+                    .entry(last.to_lowercase())
+                    .or_insert_with(|| (ty.to_string(), xp));
             }
         }
     }
@@ -300,11 +316,13 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             }
         }
 
-        let owned = if *prime {
-            owned_names.contains(&(stem_lower.to_string() + "prime"))
+        let owned_key = if *prime {
+            stem_lower.to_string() + "prime"
         } else {
-            owned_names.contains(stem_lower)
+            stem_lower.clone()
         };
+        let owned_info = owned_names.get(&owned_key);
+        let owned = owned_info.is_some();
 
         let parts: Vec<PartSlot> = canonical
             .iter()
@@ -329,8 +347,13 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         sets.push(AssemblySet {
             kind: *kind,
             name: pretty_name(&g.display_stem, *prime),
+            stem: g.display_stem.clone(),
             prime: *prime,
             owned,
+            owned_item_type: owned_info.map(|(t, _)| t.clone()),
+            xp: owned_info.and_then(|(_, x)| *x),
+            name_ru: None,
+            pic: None,
             can_build,
             parts,
         });

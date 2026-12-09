@@ -188,7 +188,8 @@ fn print_structure(value: &serde_json::Value, out: &mut String) {
 }
 
 fn print_assembly(root: &serde_json::Map<String, serde_json::Value>, out: &mut String) {
-    let report = assembly::analyze(root);
+    let mut report = assembly::analyze(root);
+    framegui_lib::enrich_sets(&mut report);
     let mut shown = 0usize;
     for s in &report.sets {
         // Only sets with something to talk about.
@@ -213,7 +214,9 @@ fn print_assembly(root: &serde_json::Map<String, serde_json::Value>, out: &mut S
         } else {
             format!(" ({})", badges.join(", "))
         };
-        let _ = writeln!(out, "[{}] {}{}", kind_label(&s.kind), s.name, badge);
+        let _ = writeln!(out, "[{}] {}{}{}", kind_label(&s.kind), s.name,
+            s.name_ru.as_deref().map(|r| format!(" «{r}")).unwrap_or_default(),
+            badge);
         for p in &s.parts {
             let mark = match p.state {
                 assembly::PartState::Owned => "x",

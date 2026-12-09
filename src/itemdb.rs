@@ -78,8 +78,21 @@ const DB_FILES: &[&str] = &[
     "Skins.json",
 ];
 
+/// Last segments that mark a *part* or blueprint rather than a finished item.
+/// Used to keep the set-name index clean.
+const PART_SEGMENTS: &[&str] = &[
+    "blueprint", "component", "barrel", "receiver", "stock", "blade", "handle",
+    "link", "hilt", "guard", "stars", "grip", "limb", "string", "disc", "engine",
+    "cerebrum", "beacon", "gauntlet", "glove", "rivet", "carapace", "neuroptics",
+    "chassis", "systems", "upperlimb", "lowerlimb", "weapon", "horn", "tail",
+];
+
 pub struct ItemDb {
     items: HashMap<String, ItemMeta>,
+    /// Lowercased last path segment of *finished* items (no part suffixes)
+    /// → their uniqueName. Lets the UI resolve a set's Russian name and icon
+    /// from the stem it grouped parts under, e.g. `AHBoltace` → «Телос Болтэс».
+    stem_index: HashMap<String, String>,
 }
 
 /// basic.json occasionally stores a full URL (e.g. a wikia link) instead of a
@@ -104,7 +117,42 @@ fn normalize_pic(pic: &str) -> String {
 
 impl ItemDb {
     fn empty() -> Self {
-        Self { items: HashMap::new() }
+        Self { items: HashMap::new(), stem_index: HashMap::new() }
+    }
+
+    /// Build the finished-item stem index from whatever was loaded. Two keys
+    /// per item: the last path segment (`Ninja`) and the lowercased display
+    /// name (`ash`) — warframes are stored under alias paths, so the stem the
+    /// assembly uses (`AshBlueprint` → `Ash`) only matches the display name.
+    fn build_stem_index(&mut self) {
+        let mut best: HashMap<String, (i8, String)> = HashMap::new();
+        for (unique, m) in &self.items {
+            if unique.contains("/WeaponParts/") || unique.contains("/Recipes/") {
+                continue;
+            }
+            // Prefer entries that actually have a Russian name and an icon.
+            let score = i8::from(m.ru.is_some()) + 2 * i8::from(m.pic.is_some());
+            let mut keys: Vec<String> = Vec::new();
+            if let Some(last) = unique.rsplit('/').next() {
+                if !PART_SEGMENTS.iter().any(|s| last.to_lowercase().ends_with(s)) {
+                    keys.push(last.to_lowercase());
+                }
+            }
+            if let Some(name) = &m.name {
+                // Query stems are camelCase without spaces, so index the
+                // display name space-free too ("Akarius Prime" → akariusprime).
+                keys.push(name.to_lowercase().replace(' ', ""));
+            }
+            for lower in keys {
+                match best.get(&lower) {
+                    Some((prev, _)) if *prev >= score => {}
+                    _ => {
+                        best.insert(lower, (score, unique.clone()));
+                    }
+                }
+            }
+        }
+        self.stem_index = best.into_iter().map(|(k, (_, v))| (k, v)).collect();
     }
 
     /// Load the metadata DB from an AlecaFrame `cachedData` directory.
@@ -160,6 +208,7 @@ impl ItemDb {
             }
         }
 
+        db.build_stem_index();
         db
     }
 
@@ -212,6 +261,16 @@ pub fn meta_for(types: &[String]) -> HashMap<String, ItemMeta> {
         .collect()
 }
 
+/// Resolve the metadata of a *finished set item* (warframe/weapon/companion)
+/// from its grouped stem, e.g. `("Frost", true)` → Frost Prime's meta with
+/// Russian name and icon. Returns None when the item is unknown.
+pub fn set_meta_for(stem: &str, prime: bool) -> Option<ItemMeta> {
+    let db = shared_db();
+    let base = if prime { format!("{stem}Prime") } else { stem.to_string() };
+    let unique = db.stem_index.get(&base.to_lowercase())?;
+    db.items.get(unique).cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,6 +280,20 @@ mod tests {
         let url = "https://static.wikia.nocookie.net/warframe/images/5/58/HeatedChargeMod.png/revision/latest?cb=2022";
         assert_eq!(normalize_pic(url), "HeatedChargeMod.png");
         assert_eq!(normalize_pic("FrostPrime.png"), "FrostPrime.png");
+    }
+
+    #[test]
+    fn resolves_set_meta_from_stem_if_present() {
+        let Some(dir) = default_cached_data() else { return };
+        let db = ItemDb::load(&dir);
+        if db.items.is_empty() {
+            return;
+        }
+        if let Some(m) = db.stem_index.get("frostprime") {
+            assert!(m.contains("Frost"));
+            let meta = db.items.get(m).unwrap();
+            assert!(meta.ru.is_some(), "Frost Prime should have a Russian name");
+        }
     }
 
     #[test]

@@ -336,6 +336,9 @@ h2.section {
 /* Assembly set cards */
 .cards-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); display: grid; gap: 10px; }
 .card.set h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 14px; }
+.card.set h3 .set-ico { width: 30px; height: 30px; flex-shrink: 0; }
+.card.set h3 .set-name { flex: 0 1 auto; }
+.badge.mastery-b { background: #2a2438; color: #b48cff; }
 .card.set.is-owned { border-color: var(--green); }
 .card.set.is-buildable { border-color: var(--accent); }
 .badge.build { background: #1d2b3a; color: var(--accent); }
