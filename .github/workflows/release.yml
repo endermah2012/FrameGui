@@ -1,0 +1,49 @@
+name: Build
+
+on:
+  push:
+    tags: ["v*"]          # любой тег вида v0.5, v1.0.0 — запускает сборку релиза
+  workflow_dispatch:      # либо ручной запуск из вкладки Actions
+
+permissions:
+  contents: write         # нужно, чтобы приложить .exe к релизу
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable, MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build (release)
+        run: cargo build --release
+
+      - name: Package binaries
+        shell: pwsh
+        run: |
+          Compress-Archive -Path target/release/framegui.exe -DestinationPath framegui-windows-x64.zip
+          Compress-Archive -Path target/release/wfkit.exe    -DestinationPath wfkit-windows-x64.zip
+
+      # На тгах — прикрепляем к GitHub Release.
+      - name: Attach to Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            framegui-windows-x64.zip
+            wfkit-windows-x64.zip
+
+      # Без тега (ручной запуск) — просто артефакты для скачивания.
+      - name: Upload artifacts
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: framegui-windows-x64
+          path: |
+            framegui-windows-x64.zip
+            wfkit-windows-x64.zip
