@@ -60,6 +60,11 @@ const I18N = {
     baro_arrived: "Baro Ki'Teer прибыл!",
     baro_leaves: "убытие через {t}",
     baro_absent: "Baro Ki'Teer сейчас не в доке",
+    baro_arrives: "прибудет через {t}",
+    parts_count: "{n}/{m} деталей",
+    m_rank: "Ранг {r}/{max}",
+    m_left: "осталось {n} {u}",
+    m_unit: "ОМ",
     timer_ends: "до конца {t}",
     d: "д", h: "ч", m: "м", s: "с",
     set_lang_title: "Язык интерфейса",
@@ -121,6 +126,11 @@ const I18N = {
     baro_arrived: "Baro Ki'Teer has arrived!",
     baro_leaves: "leaves in {t}",
     baro_absent: "Baro Ki'Teer is not in dock",
+    baro_arrives: "arrives in {t}",
+    parts_count: "{n}/{m} parts",
+    m_rank: "Rank {r}/{max}",
+    m_left: "{n} {u} left",
+    m_unit: "MP",
     timer_ends: "ends in {t}",
     d: "d", h: "h", m: "m", s: "s",
     set_lang_title: "Interface language",
@@ -197,7 +207,7 @@ function saveSettings(s) { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s))
 const state = {
   game: null,
   worldstate: null,
-  tab: "inventory",
+  tab: "assembly",
   cat: "all",         // active category chip per tab
   primeOnly: false,
   query: "",
@@ -376,7 +386,7 @@ function renderBaroBanner() {
   if (!active) { el.hidden = true; return; }
   const eta = trader.expiry ? countdown(trader.expiry) : null;
   el.hidden = false;
-  el.innerHTML = `◈ ${esc(t("baro_arrived"))} · ${esc(trader.location || "")}` +
+  el.innerHTML = `◈ ${esc(t("baro_arrived"))} · ${esc(relayLabel(trader.location))}` +
     (eta ? ` — ${esc(t("baro_leaves", { t: eta.text }))}` : "");
 }
 
@@ -394,8 +404,9 @@ function wireChips(page) {
 }
 
 function sectionHtml(key, title, count, bodyHtml) {
-  const open = state.cat === "all";
-  return `<details class="sect"${open ? " open" : ""} data-sect="${esc(key)}">
+  // Sections are collapsed by default on entry; the browser keeps the user's
+  // open/close state while they stay on the tab.
+  return `<details class="sect" data-sect="${esc(key)}">
     <summary>${esc(title)}${count != null ? ` <span class="cnt">${count}</span>` : ""}</summary>
     <div class="sect-body">${bodyHtml}</div></details>`;
 }
@@ -449,6 +460,38 @@ function renderInventory() {
   $("#counter").textContent = q ? t("found", { n: shown }) : "";
 }
 
+// ---------- mastery points ----------
+// The cache stores no mastery totals, so they are derived from each item's XP
+// using the official affinity curves: reaching rank n costs 500·n² for weapons
+// and 1000·n² for warframes/companions. Every rank grants 100 mastery points
+// (weapons & co.) or 200 (warframes, companions, necramechs). Rank caps:
+// 30 normally, 40 for over-levelled weapons (Tenno/Kuva/Tenet/Coda/Paracesis)
+// and necramechs (separate XP tables for ranks 31–40).
+const OVERLEVEL_WEAPON = [930500, 962000, 1506500, 1540000, 2152500, 2188000, 2872500, 2910000, 3670500, 3710000];
+const OVERLEVEL_NECH = [1861000, 1924000, 3013000, 3080000, 4305000, 4376000, 5745000, 5820000, 7341000, 7420000];
+const FRAME_LIKE = new Set(["Warframes", "Sentinels", "Kaithe", "Robots"]);
+
+function masteryInfo(itemType, category, xp) {
+  const ty = norm(itemType);
+  const necro = category === "Robots" || ty.includes("mechsuit") || ty.includes("necramech");
+  const frame = FRAME_LIKE.has(category) ||
+    (category === "Archwing" && (ty.includes("spacesuit") || ty.includes("/archwingsuits")));
+  const points = frame ? 200 : 100;
+  const curve = frame ? 1000 : 500;
+  const over = necro ? OVERLEVEL_NECH
+    : (!frame && /tenno|paracesis|coda/.test(ty) ? OVERLEVEL_WEAPON : null);
+  const cap = over ? 40 : 30;
+  const cum = (n) => (over && n > 30 ? over[n - 31] : curve * n * n);
+  let rank = 0;
+  for (let n = 1; n <= cap; n++) {
+    if ((xp ?? 0) >= cum(n)) rank = n;
+    else break;
+  }
+  const total = cap * points;
+  const earned = rank * points;
+  return { rank, cap, earned, total, left: total - earned, maxed: rank >= cap };
+}
+
 function renderLoadout() {
   const inv = state.game?.inventory;
   const page = $("#tab-loadout");
@@ -483,10 +526,17 @@ function renderLoadout() {
     if (!items.length) continue;
     shown += items.reduce((a, it) => a + it.count, 0);
     const cards = items
-      .map((it) => `<div class="item eq ${isPrime(it.itemType) ? "prime" : ""}">
+      .map((it) => {
+        const mi = masteryInfo(it.itemType, it.category, it.xp);
+        const right = mi.maxed
+          ? "✓"
+          : `${fmt(mi.left)} ${t("m_unit")}`;
+        const tip = `${t("m_rank", { r: mi.rank, max: mi.cap })} · ${t("m_left", { n: fmt(mi.left), u: t("m_unit") })}`;
+        return `<div class="item eq ${isPrime(it.itemType) ? "prime" : ""}">
         ${iconHtml(it.itemType)}<span class="name" title="${esc(it.itemType)}">${esc(nameFor(it.itemType))}
         ${it.count > 1 ? `<span class="mult">×${it.count}</span>` : ""}</span>
-        <span class="xp">${esc(fmtCompact(it.xp))} XP</span></div>`)
+        <span class="mastery ${mi.maxed ? "maxed" : ""}" title="${esc(tip)}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(right)}</span></div>`;
+      })
       .join("");
     html += sectionHtml(cat, categoryLabel(cat), items.length, `<div class="grid">${cards}</div>`);
   }
@@ -520,6 +570,12 @@ function renderAssembly() {
       .filter((s) => !state.primeOnly || s.prime)
       .filter((s) => !q || setNameMatches(s, q));
     if (!sets.length) continue;
+    // Owned / most-complete sets first, then by how many pieces are owned.
+    const ownedParts = (s) => (s.parts || []).filter((p) => p.state === "owned").length;
+    sets.sort((a, b) =>
+      (b.owned ? 1 : 0) - (a.owned ? 1 : 0) ||
+      ownedParts(b) - ownedParts(a) ||
+      norm(a.name).localeCompare(norm(b.name)));
     shown += sets.length;
 
     const cards = sets
@@ -528,6 +584,7 @@ function renderAssembly() {
         const badges = [
           s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
+          !s.owned && s.parts?.length ? `<span class="badge">${esc(t("parts_count", { n: ownedParts(s), m: s.parts.length }))}</span>` : "",
         ].join("");
         const parts = s.parts
           .map((p) => {
@@ -555,14 +612,74 @@ function renderAssembly() {
 
 // ---------- timers ----------
 
+// Cycle icons are inline SVG: the public CDN has no planet/Baro art and the
+// wikis are not reachable, so everything is drawn locally.
+function cycIcon(kind) {
+  const wrap = (inner) => `<svg class="cyc-ico" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+  switch (kind) {
+    case "cetus":
+      return wrap(`<circle cx="12" cy="12" r="10" fill="#4a7c3f"/><ellipse cx="9" cy="9" rx="4" ry="2.4" fill="#35612e" transform="rotate(-20 9 9)"/><ellipse cx="15.5" cy="15" rx="3.4" ry="2" fill="#35612e" transform="rotate(15 15.5 15)"/><circle cx="4.5" cy="4.5" r="1.5" fill="#9db98c"/>`);
+    case "vallis":
+      return wrap(`<circle cx="12" cy="12" r="10" fill="#cfe3ee"/><path d="M4 9 L11 12 L9 20 M14 3 L13 10 L20 13" stroke="#8fb6cc" stroke-width="1.4" fill="none"/><circle cx="16" cy="17" r="2.5" fill="#a9cbdd"/>`);
+    case "cambion":
+      return wrap(`<circle cx="12" cy="12" r="10" fill="#7c1f3d"/><path d="M5 8 Q12 12 10 19 M13 3 Q14 10 20 12" stroke="#c8436b" stroke-width="1.5" fill="none"/><circle cx="8" cy="15" r="1.4" fill="#e06a8d"/>`);
+    case "zariman":
+      return wrap(`<circle cx="12" cy="12" r="10" fill="#6e7a8a"/><path d="M3 12 H21 M12 3 V21" stroke="#525c6b" stroke-width="2"/><rect x="10" y="10" width="4" height="4" fill="#57c7c0"/>`);
+    case "duviri":
+      return wrap(`<circle cx="12" cy="12" r="10" fill="#41703a"/><path d="M2.5 14.5 Q12 9 21.5 14.5" stroke="#d4af37" stroke-width="1.6" fill="none"/><path d="M7 6 L10 10 L8 13" stroke="#2c5227" stroke-width="1.4" fill="none"/>`);
+    case "baro":
+      return wrap(`<path d="M12 2 L20 12 L12 22 L4 12 Z" fill="none" stroke="#d4af37" stroke-width="2"/><path d="M12 7 L16.5 12 L12 17 L7.5 12 Z" fill="#d4af37"/>`);
+    default: return "";
+  }
+}
+
+// Russian names taken from the game's own lang.json (SolNode strings).
 const CYCLES = [
-  { key: "cetusCycle", ru: "Плоскости Эйдолонов", en: "Plains of Eidolon",
-    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" } },
-  { key: "vallisCycle", ru: "Орб Валлис", en: "Orb Vallis",
-    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" } },
-  { key: "cambionCycle", ru: "Равнины Камбион", en: "Cambion Drift",
-    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" } },
+  { key: "cetusCycle", icon: "cetus", ru: "Равнины Эйдолона", en: "Plains of Eidolon",
+    state: (c, L) => ({
+      text: c.isDay !== false ? (L === "ru" ? "День" : "Day") : (L === "ru" ? "Ночь" : "Night"),
+      cls: c.isDay !== false ? "day" : "night" }) },
+  { key: "vallisCycle", icon: "vallis", ru: "Долина Сфер", en: "Orb Vallis",
+    state: (c, L) => {
+      const warm = c.state === "warm" || c.isWarm === true;
+      return { text: warm ? (L === "ru" ? "Тепло" : "Warm") : (L === "ru" ? "Холод" : "Cold"), cls: warm ? "day" : "night" }; } },
+  { key: "cambionCycle", icon: "cambion", ru: "Камбионский Дрейф", en: "Cambion Drift",
+    state: (c, L) => ({
+      text: c.state === "fass" ? (L === "ru" ? "Фасс" : "Fass") : (L === "ru" ? "Вом-реактор" : "Vome"),
+      cls: c.state === "fass" ? "night" : "day" }) },
+  { key: "zarimanCycle", icon: "zariman", ru: "Зариман", en: "Zariman",
+    state: (c, L) => {
+      const corpus = c.isCorpus === true || c.state === "corpus";
+      return { text: corpus ? (L === "ru" ? "Корпус" : "Corpus") : (L === "ru" ? "Гринир" : "Grineer"),
+        cls: corpus ? "day" : "night" }; } },
+  { key: "duviriCycle", icon: "duviri", ru: "Дувари", en: "Duviri",
+    state: (c, L) => {
+      const map = {
+        anger: ["Гнев", "Anger"], chaos: ["Хаос", "Chaos"], calm: ["Спокойствие", "Calm"],
+        gloom: ["Мрак", "Gloom"], sorrow: ["Печаль", "Sorrow"], joy: ["Радость", "Joy"],
+        all: ["—", "—"],
+      };
+      const p = map[c.state] || [c.state, c.state];
+      return { text: p[L === "ru" ? 0 : 1], cls: "" }; } },
 ];
+
+const PLANET_RU = {
+  Mercury: "Меркурий", Venus: "Венера", Earth: "Земля", Mars: "Марс", Jupiter: "Юпитер",
+  Saturn: "Сатурн", Uranus: "Уран", Neptune: "Нептун", Pluto: "Плутон",
+};
+const RELAY_RU = {
+  Larunda: "Ларунда", Olule: "Олуле", Strata: "Страта", Veles: "Велес",
+  Kelpie: "Келпи", Mot: "Мот", Erpo: "Эрпо", Kronia: "Крония",
+};
+
+// "Larunda Relay (Mercury)" → «Ларунда · Меркурий» in ru, untouched in en.
+function relayLabel(loc) {
+  if (!loc) return "";
+  if (state.lang !== "ru") return loc;
+  const m = loc.match(/^(.+?)\s+Relay\s*\((.+)\)$/);
+  if (m) return `${RELAY_RU[m[1]] || m[1]} · ${PLANET_RU[m[2]] || m[2]}`;
+  return loc.replace(/\((\w+)\)/, (_, p) => `(${PLANET_RU[p] || p})`);
+}
 
 const TIER_RU = {
   Ancient: "Древний", Radiant: "Сияющий", Refinement: "Рафинированный",
@@ -584,48 +701,26 @@ function renderTimers() {
   const L = state.lang;
   let html = "";
 
-  // Baro (top of the tab, green while present).
+  // Baro (top of the tab, green while present; countdown to arrival otherwise).
   const trader = ws.voidTrader;
   if (trader) {
     const active = !trader.activation || new Date(trader.activation).getTime() <= Date.now();
     html += `<div class="card timer baro-card ${active ? "here" : ""}">
-      <div class="title">${esc(t("baro_title"))}${active ? " · " + esc(t("baro_arrived")) : ""}</div>
-      <div class="sub">${esc(trader.location || "")}</div>
-      ${active ? etaHtml(trader.expiry, { key: "baro_leaves" }) : ""}</div>`;
+      <div class="title">${cycIcon("baro")}<span>${esc(t("baro_title"))}${active ? " · " + esc(t("baro_arrived")) : ""}</span></div>
+      <div class="sub">${esc(relayLabel(trader.location))}</div>
+      ${active ? etaHtml(trader.expiry, { key: "baro_leaves" }) : etaHtml(trader.activation, { key: "baro_arrives" })}</div>`;
   }
 
-  // Planet cycles (Earth removed: it is the same location as Plains of Eidolon).
+  // Planet cycles.
   html += `<h2 class="section">${esc(t("cyc_title"))}</h2><div class="cycle-row">`;
   for (const meta of CYCLES) {
     const c = ws[meta.key];
     if (!c) continue;
-    const dayish = c.isDay !== false;
-    const st = (dayish ? meta.day : meta.night)[L] || (dayish ? meta.day.en : meta.night.en);
+    const st = meta.state(c, L);
     const eta = countdown(c.expiry);
-    html += `<div class="cycle"><div class="where">${esc(L === "ru" ? meta.ru : meta.en)}</div>
-      <div class="state ${dayish ? "day" : "night"}">${esc(st)}</div>
+    html += `<div class="cycle"><div class="where">${cycIcon(meta.icon)}<span>${esc(L === "ru" ? meta.ru : meta.en)}</span></div>
+      <div class="state ${esc(st.cls)}">${esc(st.text)}</div>
       <div class="eta" data-exp="${esc(c.expiry || "")}">${eta ? eta.text : ""}</div></div>`;
-  }
-  const zar = ws.zarimanCycle;
-  if (zar) {
-    const corpus = zar.isCorpus === true || zar.state === "corpus";
-    const st = corpus ? (L === "ru" ? "Корпус" : "Corpus") : (L === "ru" ? "Гринир" : "Grineer");
-    const eta = countdown(zar.expiry);
-    html += `<div class="cycle"><div class="where">${L === "ru" ? "Зариман" : "Zariman"}</div>
-      <div class="state ${corpus ? "day" : "night"}">${esc(st)}</div>
-      <div class="eta" data-exp="${esc(zar.expiry || "")}">${eta ? eta.text : ""}</div></div>`;
-  }
-  const duv = ws.duviriCycle;
-  if (duv) {
-    const map = {
-      anger: ["Гнев", "Anger"], chaos: ["Хаос", "Chaos"], calm: ["Спокойствие", "Calm"],
-      gloom: ["Мрак", "Gloom"], all: ["—", "—"],
-    };
-    const pair = map[duv.state] || [duv.state, duv.state];
-    const eta = countdown(duv.expiry);
-    html += `<div class="cycle"><div class="where">${L === "ru" ? "Дувари" : "Duviri"}</div>
-      <div class="state">${esc(pair[L === "ru" ? 0 : 1])}</div>
-      <div class="eta" data-exp="${esc(duv.expiry || "")}">${eta ? eta.text : ""}</div></div>`;
   }
   html += `</div>`;
 

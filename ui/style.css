@@ -199,6 +199,7 @@ h2.section {
   margin-left: 6px;
   vertical-align: middle;
 }
+.badge { background: #23252d; color: var(--muted); }
 .badge.ok { background: #1d3323; color: var(--green); }
 .badge.bp { background: #1d2b3a; color: var(--accent); }
 .badge.prime { background: #2a2438; color: #b48cff; }
@@ -211,6 +212,14 @@ h2.section {
 .parts .qty { color: var(--muted); }
 
 .eq .xp { color: var(--muted); font-size: 12px; flex-shrink: 0; }
+.eq .mastery {
+  color: var(--muted);
+  font-size: 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.eq .mastery.maxed { color: var(--green); }
 
 /* timers */
 .timer-grid {
@@ -232,7 +241,9 @@ h2.section {
   padding: 10px 14px;
   min-width: 190px;
 }
-.cycle .where { color: var(--muted); font-size: 12px; }
+.cycle .where { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; }
+.cyc-ico { width: 22px; height: 22px; flex-shrink: 0; vertical-align: middle; }
+.timer.baro-card .title { display: flex; align-items: center; gap: 7px; }
 .cycle .state { font-size: 16px; font-weight: 600; margin: 2px 0; }
 .cycle .state.day { color: var(--gold); }
 .cycle .state.night { color: var(--accent); }
