@@ -109,8 +109,31 @@ const SET_OVERRIDES: &[(&str, &str)] = &[
     ("nautilussentinelprime", "/Lotus/Types/Sentinels/SentinelPowersuits/NautilusPrimeSentinelPowerSuit"), // Nautilus Prime
 ];
 
+/// Which display category a catalogued finished item belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogClass {
+    Warframe,
+    Primary,
+    Secondary,
+    Melee,
+}
+
+/// One finished Warframe / weapon from the per-category DBs — used to show
+/// items the player does *not* own yet ("wishlist" reminders on the
+/// assembly tab).
+#[derive(Debug, Clone)]
+pub struct CatalogEntry {
+    pub unique_name: String,
+    /// English display name, e.g. `Akarius Prime`.
+    pub name: String,
+    pub class: CatalogClass,
+    /// `uniqueName`s of the blueprint/part components (may be empty).
+    pub components: Vec<String>,
+}
+
 pub struct ItemDb {
     items: HashMap<String, ItemMeta>,
+    catalog: Vec<CatalogEntry>,
     /// Lowercased last path segment of *finished* items (no part suffixes)
     /// → their uniqueName. Lets the UI resolve a set's Russian name and icon
     /// from the stem it grouped parts under, e.g. `AHBoltace` → «Телос Болтэс».
@@ -143,7 +166,12 @@ fn normalize_pic(pic: &str) -> String {
 
 impl ItemDb {
     fn empty() -> Self {
-        Self { items: HashMap::new(), stem_index: HashMap::new(), alias_index: HashMap::new() }
+        Self {
+            items: HashMap::new(),
+            catalog: Vec::new(),
+            stem_index: HashMap::new(),
+            alias_index: HashMap::new(),
+        }
     }
 
     /// Build the finished-item stem index from whatever was loaded. Two keys
@@ -166,8 +194,9 @@ impl ItemDb {
             }
             if let Some(name) = &m.name {
                 // Query stems are camelCase without spaces, so index the
-                // display name space-free too ("Akarius Prime" → akariusprime).
-                keys.push(name.to_lowercase().replace(' ', ""));
+                // alnum-only normalized display name too ("Ack & Brunt" →
+                // "ackbrunt", "Akarius Prime" → "akariusprime").
+                keys.push(norm_key(name));
             }
             for lower in keys {
                 match best.get(&lower) {
@@ -208,7 +237,16 @@ impl ItemDb {
         //    Also index component blueprint stems as aliases of the finished
         //    item, so `WolfFrame` resolves to Voruna's meta.
         let mut aliases: HashMap<String, String> = HashMap::new();
-        for file in DB_FILES {
+        let mut catalog: Vec<CatalogEntry> = Vec::new();
+        let mut seen_catalog: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for &file in DB_FILES {
+            let class = match file {
+                "Warframes.json" => Some(CatalogClass::Warframe),
+                "Primary.json" => Some(CatalogClass::Primary),
+                "Secondary.json" => Some(CatalogClass::Secondary),
+                "Melee.json" => Some(CatalogClass::Melee),
+                _ => None,
+            };
             let path = cached_data.join("json").join(file);
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
             let Ok(entries) = serde_json::from_str::<Vec<DbEntry>>(&text) else { continue };
@@ -216,10 +254,26 @@ impl ItemDb {
                 let Some(unique) = entry.unique_name else { continue };
                 let meta = db.items.entry(unique.clone()).or_default();
                 if meta.name.is_none() {
-                    meta.name = entry.name;
+                    meta.name = entry.name.clone();
                 }
                 if meta.pic.is_none() {
                     meta.pic = entry.image_name.map(|p| normalize_pic(&p));
+                }
+                if let Some(class) = class {
+                    let name = entry.name.clone().unwrap_or_default();
+                    // Only real, named items with a game path — never parts.
+                    let ok_path = unique.starts_with("/Lotus/")
+                        && (class == CatalogClass::Warframe
+                            || unique.starts_with("/Lotus/Weapons/"));
+                    if ok_path && !name.is_empty() && seen_catalog.insert(unique.clone()) {
+                        let components = entry
+                            .components
+                            .iter()
+                            .flatten()
+                            .filter_map(|c| c.unique_name.clone())
+                            .collect();
+                        catalog.push(CatalogEntry { unique_name: unique.clone(), name, class, components });
+                    }
                 }
                 for comp in entry.components.iter().flatten().filter_map(|c| c.unique_name.as_deref()) {
                     let Some(last) = comp.rsplit('/').next() else { continue };
@@ -240,6 +294,8 @@ impl ItemDb {
             }
         }
         db.alias_index = aliases;
+        catalog.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        db.catalog = catalog;
 
         // 3) json/lang.json — Russian names (last, so EN/pic above win).
         if let Ok(text) = std::fs::read_to_string(cached_data.join("json").join("lang.json")) {
@@ -307,23 +363,66 @@ pub fn meta_for(types: &[String]) -> HashMap<String, ItemMeta> {
         .collect()
 }
 
+/// Normalise a stem or display name into an index key: ASCII-alphanumeric,
+/// lowercase (`"Li Dagger Prime"` → `"lidaggerprime"`).
+fn norm_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase()
+}
+
+/// Resolve a stem (+prime flag) to the finished item's uniqueName.
+fn unique_for_stem<'a>(db: &'a ItemDb, stem: &str, prime: bool) -> Option<&'a str> {
+    let base = if prime { format!("{stem}Prime") } else { stem.to_string() };
+    let key = norm_key(&base);
+    SET_OVERRIDES
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, u)| *u)
+        .or_else(|| db.stem_index.get(&key).map(String::as_str))
+        .or_else(|| db.alias_index.get(&key).map(String::as_str))
+}
+
 /// Resolve the metadata of a *finished set item* (warframe/weapon/companion)
 /// from its grouped stem, e.g. `("Frost", true)` → Frost Prime's meta with
 /// Russian name and icon. Returns None when the item is unknown.
 pub fn set_meta_for(stem: &str, prime: bool) -> Option<ItemMeta> {
     let db = shared_db();
-    let base = if prime { format!("{stem}Prime") } else { stem.to_string() };
-    let key: String = base
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_lowercase();
-    let unique = SET_OVERRIDES
-        .iter()
-        .find(|(k, _)| *k == key)
-        .map(|(_, u)| *u)
-        .or_else(|| db.stem_index.get(&key).map(String::as_str))
-        .or_else(|| db.alias_index.get(&key).map(String::as_str))?;
+    let unique = unique_for_stem(db, stem, prime)?;
+    db.items.get(unique).cloned()
+}
+
+/// Metadata of a finished item by its exact game path.
+pub fn meta_by_unique(unique: &str) -> Option<ItemMeta> {
+    shared_db().items.get(unique).cloned()
+}
+
+/// The finished-item catalog (all Warframes + Primary/Secondary/Melee weapons
+/// from the per-category DBs), for "not owned yet" reminders.
+pub fn catalog() -> &'static [CatalogEntry] {
+    &shared_db().catalog
+}
+
+/// Resolve the uniqueName behind a set stem, if known (used to dedupe the
+/// catalog against sets that were grouped from blueprints).
+pub fn unique_for_stem_pub(stem: &str, prime: bool) -> Option<String> {
+    unique_for_stem(shared_db(), stem, prime).map(|s| s.to_string())
+}
+
+/// Metadata lookup for a *display* name such as a Baro inventory entry
+/// (`"Spira Prime Blueprint"`). Strips blueprint/component suffixes, then
+/// goes through the stem and alias indexes.
+pub fn meta_for_display_name(name: &str) -> Option<ItemMeta> {
+    let db = shared_db();
+    let base = name
+        .trim()
+        .strip_suffix("Blueprint")
+        .or_else(|| name.trim().strip_suffix("Component"))
+        .unwrap_or(name.trim());
+    let key = norm_key(base);
+    let unique = db
+        .stem_index
+        .get(&key)
+        .or_else(|| db.alias_index.get(&key))
+        .map(String::as_str)?;
     db.items.get(unique).cloned()
 }
 

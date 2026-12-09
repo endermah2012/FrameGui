@@ -105,16 +105,17 @@ const EQUIPMENT_CATEGORIES: &[(&str, &str)] = &[
     ("Shotguns", "Primary Weapons"),
     ("Melee", "Melee"),
     ("Sentinels", "Sentinels"),
-    // Sentinel weapons level together with their companion — no separate row.
-    ("SentinelWeapons", "Sentinels"),
+    // Pets level and masterate together with sentinels — one category.
+    // Sentinel weapons are deliberately NOT tracked: they level with their
+    // companion and only add noise.
     ("Archwing", "Archwing"),
     ("ArchwingPrimary", "Archwing"),
     ("ArchwingMelee", "Archwing"),
     ("SpaceSuits", "Archwing"),
     ("SpaceWeapons", "Archwing"),
     ("OperatorAmps", "Operator Amps"),
-    ("KubrowPets", "Pets"),
-    ("CatbrowPets", "Pets"),
+    ("KubrowPets", "Sentinels"),
+    ("CatbrowPets", "Sentinels"),
     ("Robots", "Robots"),
 ];
 // Deliberately not shown: K-Drives/boards, Kaithe mounts and operator suits —

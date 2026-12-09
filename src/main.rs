@@ -53,9 +53,11 @@ fn cache_info(cache_path: Option<String>) -> Result<serde_json::Value, String> {
 /// Fetch the live worldstate (warframestat.us, in-memory cache 2 min).
 #[tauri::command]
 async fn get_worldstate(force: bool) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || worldstate::get(force))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        worldstate::get(force).map(framegui_lib::enrich_worldstate)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Batch item metadata (EN/RU names + icon file names) from AlecaFrame's

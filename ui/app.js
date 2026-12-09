@@ -19,6 +19,7 @@ const I18N = {
     tab_inventory: "Инвентарь",
     tab_loadout: "Экипировка",
     tab_assembly: "Собираемое",
+    tab_junk: "Разное",
     tab_timers: "Таймеры",
     tab_settings: "Настройки",
     refresh: "⟳ Обновить",
@@ -36,6 +37,7 @@ const I18N = {
     found: "найдено: {n}",
     shown: "показано: {n}",
     sets_count: "наборов: {n}",
+    junk_count: "предметов: {n}",
     sec_all: "Всё",
     sec_mods: "Моды",
     sec_consumables: "Расходники",
@@ -52,6 +54,17 @@ const I18N = {
     kind_weapon: "Оружие",
     kind_sentinel: "Компаньоны",
     kind_other: "Прочее",
+    grp_primary: "Основное оружие",
+    grp_secondary: "Вторичное оружие",
+    grp_melee: "Оружие ближнего боя",
+    grp_weap_other: "Прочее оружие",
+    badge_have: "Есть",
+    junk_spectres: "Спектры",
+    junk_materials: "Материалы Деймоса и Эйдолона",
+    junk_pets: "Питомцы",
+    junk_abilities: "Способности",
+    junk_other: "Разное",
+    baro_wares: "Товары Baro Ki'Teer",
     cyc_title: "Циклы планет",
     ev_title: "События",
     fiss_title: "Разломы",
@@ -86,6 +99,7 @@ const I18N = {
     tab_inventory: "Inventory",
     tab_loadout: "Loadout",
     tab_assembly: "Assemblable",
+    tab_junk: "Misc",
     tab_timers: "Timers",
     tab_settings: "Settings",
     refresh: "⟳ Refresh",
@@ -103,6 +117,7 @@ const I18N = {
     found: "found: {n}",
     shown: "shown: {n}",
     sets_count: "sets: {n}",
+    junk_count: "items: {n}",
     sec_all: "All",
     sec_mods: "Mods",
     sec_consumables: "Consumables",
@@ -119,6 +134,17 @@ const I18N = {
     kind_weapon: "Weapons",
     kind_sentinel: "Companions",
     kind_other: "Other",
+    grp_primary: "Primary Weapons",
+    grp_secondary: "Secondary Weapons",
+    grp_melee: "Melee Weapons",
+    grp_weap_other: "Other Weapons",
+    badge_have: "Owned",
+    junk_spectres: "Spectres",
+    junk_materials: "Deimos & Eidolon Materials",
+    junk_pets: "Pets",
+    junk_abilities: "Ability Overrides",
+    junk_other: "Misc Crafting",
+    baro_wares: "Baro Ki'Teer's Wares",
     cyc_title: "Planet cycles",
     ev_title: "Events",
     fiss_title: "Fissures",
@@ -157,15 +183,14 @@ const CATEGORY_RU = {
   "Primary Weapons": "Основное оружие",
   "Secondary Weapons": "Вторичное оружие",
   "Melee": "Оружие ближнего боя",
-  "Sentinels": "Сентинелы",
-  "Pets": "Питомцы",
+  "Sentinels": "Сентинелы и питомцы",
   "Archwing": "Арчвинги",
   "Operator Amps": "Усилители",
   "Robots": "Роботы",
 };
 const CATEGORY_ORDER = [
   "Warframes", "Primary Weapons", "Secondary Weapons", "Melee",
-  "Sentinels", "Pets", "Archwing",
+  "Sentinels", "Archwing",
   "Operator Amps", "Robots",
 ];
 
@@ -598,17 +623,27 @@ function renderAssembly() {
   const q = norm(state.query);
   let shown = 0;
 
-  const kinds = ["warframe", "weapon", "sentinel", "other"];
+  // Sections: Warframes, then weapons split by class, then companions, then
+  // leftovers. Weapons without a resolvable class fall into "other weapons".
+  const groups = [
+    { key: "warframe", label: t("kind_warframe"), test: (s) => s.kind === "warframe" },
+    { key: "primary", label: t("grp_primary"), test: (s) => s.kind === "weapon" && s.weaponClass === "primary" },
+    { key: "secondary", label: t("grp_secondary"), test: (s) => s.kind === "weapon" && s.weaponClass === "secondary" },
+    { key: "melee", label: t("grp_melee"), test: (s) => s.kind === "weapon" && s.weaponClass === "melee" },
+    { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" },
+    { key: "weapother", label: t("grp_weap_other"), test: (s) => s.kind === "weapon" && !s.weaponClass },
+    { key: "other", label: t("kind_other"), test: (s) => s.kind === "other" },
+  ];
   const chips = [{ key: "all", label: t("sec_all") }]
-    .concat(kinds.map((k) => ({ key: k, label: t("kind_" + k) })));
+    .concat(groups.map((g) => ({ key: g.key, label: g.label })));
 
   let html = chipsHtml(chips, state.cat);
   const stateClass = { owned: "p-owned", blueprint: "p-bp", missing: "p-missing" };
 
-  for (const kind of kinds) {
-    if (state.cat !== "all" && state.cat !== kind) continue;
+  for (const g of groups) {
+    if (state.cat !== "all" && state.cat !== g.key) continue;
     const sets = asm.sets
-      .filter((s) => s.kind === kind)
+      .filter(g.test)
       .filter((s) => !state.primeOnly || s.prime)
       .filter((s) => !q || setNameMatches(s, q));
     if (!sets.length) continue;
@@ -653,7 +688,7 @@ function renderAssembly() {
           <ul class="parts">${parts}</ul></div>`;
       })
       .join("");
-    html += sectionHtml(kind, t("kind_" + kind), sets.length, `<div class="grid cards-grid">${cards}</div>`, state.cat !== "all");
+    html += sectionHtml(g.key, g.label, sets.length, `<div class="grid cards-grid">${cards}</div>`, state.cat !== "all");
   }
 
   if (!html.includes("sect-body")) {
@@ -662,6 +697,53 @@ function renderAssembly() {
   page.innerHTML = html;
   wireChips(page);
   $("#counter").textContent = shown ? t("sets_count", { n: shown }) : "";
+}
+
+// ---------- misc crafting tab (spectres, materials, prints, …) ----------
+
+/** Direct icon from a known pic file name (no state.meta lookup needed). */
+function picHtml(pic) {
+  if (!pic) return "";
+  return `<img class="ico" loading="lazy" src="${CDN_IMG}${encodeURIComponent(pic)}" alt="" `
+    + `onerror="this.remove()" referrerpolicy="no-referrer">`;
+}
+
+function junkGroupOf(o) {
+  const ty = (o.itemType || "").toLowerCase();
+  if (ty.includes("/recipes/components/")) return "spectres";
+  if (ty.includes("deimosrecipes") || ty.includes("eidolonrecipes")) return "materials";
+  if (/kubrow|zanuka|moa|synthicator|pet/.test(ty)) return "pets";
+  if (ty.includes("abilityoverrides")) return "abilities";
+  return "other";
+}
+
+function renderJunk() {
+  const asm = state.game?.assembly;
+  const page = $("#tab-junk");
+  if (!asm) { page.innerHTML = `<div class="empty">${esc(t("cache_not_loaded"))}</div>`; return; }
+  const q = norm(state.query);
+  const others = (asm.others || []).filter((o) =>
+    !q || norm(o.nameRu || "").includes(q) || norm(o.name).includes(q));
+
+  const order = ["spectres", "materials", "pets", "abilities", "other"];
+  let html = "";
+  let shown = 0;
+  for (const key of order) {
+    const items = others.filter((o) => junkGroupOf(o) === key);
+    if (!items.length) continue;
+    shown += items.length;
+    const rows = items.map((o) => {
+      const count = o.count > 1 ? `<span class="qty">×${fmt(o.count)}</span>` : "";
+      const have = `<span class="badge ok">${esc(t("badge_have"))}</span>`;
+      return `<li class="junk-row">${picHtml(o.pic)}<span class="txt">${esc(state.lang === "ru" && o.nameRu ? o.nameRu : o.name)}</span>${have}${count}</li>`;
+    }).join("");
+    html += sectionHtml(key, t("junk_" + key), items.length, `<ul class="parts junk-list">${rows}</ul>`, false);
+  }
+  if (!html) {
+    html = `<div class="empty">${esc(q ? t("nothing_found") : t("empty_misc"))}</div>`;
+  }
+  page.innerHTML = html;
+  $("#counter").textContent = shown ? t("junk_count", { n: shown }) : "";
 }
 
 // ---------- timers ----------
@@ -763,6 +845,17 @@ function renderTimers() {
       <div class="title">${cycIcon("baro")}<span>${esc(t("baro_title"))}${active ? " · " + esc(t("baro_arrived")) : ""}</span></div>
       <div class="sub">${esc(relayLabel(trader.location))}</div>
       ${active ? etaHtml(trader.expiry, { key: "baro_leaves" }) : etaHtml(trader.activation, { key: "baro_arrives" })}</div>`;
+    // His wares, localized via the game's own lang.json (enriched server-side).
+    const wares = (trader.inventory || []).filter((it) => it && (it.item || it.nameRu));
+    if (active && wares.length) {
+      const rows = wares.map((it) => {
+        const nm = state.lang === "ru" && it.nameRu ? it.nameRu : (it.item || it.nameRu || "?");
+        const duc = it.ducats ? `<span class="badge">◈ ${fmt(it.ducats)}</span>` : "";
+        const cr = it.credits ? `<span class="qty">${fmt(it.credits)} ₵</span>` : "";
+        return `<li class="junk-row">${picHtml(it.pic)}<span class="txt">${esc(nm)}</span>${duc}${cr}</li>`;
+      }).join("");
+      html += `<h2 class="section">${esc(t("baro_wares"))}</h2><ul class="parts junk-list">${rows}</ul>`;
+    }
   }
 
   // Planet cycles.
@@ -893,6 +986,7 @@ function renderAll() {
   if (state.tab === "inventory") renderInventory();
   else if (state.tab === "loadout") renderLoadout();
   else if (state.tab === "assembly") renderAssembly();
+  else if (state.tab === "junk") renderJunk();
   else if (state.tab === "timers") renderTimers();
 }
 

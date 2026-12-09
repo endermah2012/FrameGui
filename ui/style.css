@@ -349,6 +349,11 @@ img.ico, .item .ico, .item .ico-missing {
 .parts li { display: flex; align-items: center; gap: 6px; padding: 2px 0; overflow: hidden; }
 .parts li span.txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .parts li .ico { width: 18px; height: 18px; flex-shrink: 0; object-fit: contain; border-radius: 3px; }
+
+/* Misc-crafting tab / Baro wares: single-column list of owned things. */
+.junk-list { max-width: 640px; }
+.junk-list li { padding: 4px 0; }
+.junk-list li .badge { margin-left: auto; flex-shrink: 0; }
 .parts li .pm { width: 14px; text-align: center; }
 .parts li.p-missing { color: var(--muted); opacity: 0.55; }
 .parts li.p-bp { color: var(--text); }

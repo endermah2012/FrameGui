@@ -55,6 +55,24 @@ pub enum SetKind {
     Other,
 }
 
+/// A crafted thing that is *not* a Warframe/weapon/sentinel set: Spectre
+/// blueprints, Deimos/Eidolon materials, Kubrow trait prints, ability
+/// overrides… Shown on their own tab so they don't pollute the sets.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherItem {
+    /// Display name in game spelling, e.g. `Spectre Blueprint`.
+    pub name: String,
+    /// Russian name from the game's localization, when known.
+    pub name_ru: Option<String>,
+    /// Icon file name, when known.
+    pub pic: Option<String>,
+    /// Full game ItemType of the entry.
+    pub item_type: String,
+    /// Owned copy count (blueprints count as 1).
+    pub count: i64,
+}
+
 /// State of one slot of a set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -106,6 +124,10 @@ pub struct AssemblySet {
     pub pic: Option<String>,
     /// Every slot is owned but the finished item is not (ready to build).
     pub can_build: bool,
+    /// Weapon class for the UI's Primary/Secondary/Melee sections —
+    /// `"primary"` / `"secondary"` / `"melee"`; None for non-weapons and
+    /// weapons whose class can't be determined from paths.
+    pub weapon_class: Option<String>,
     /// All slots of this set, in canonical order.
     pub parts: Vec<PartSlot>,
 }
@@ -115,21 +137,63 @@ pub struct AssemblySet {
 #[serde(rename_all = "camelCase")]
 pub struct AssemblyReport {
     pub sets: Vec<AssemblySet>,
+    /// Crafted non-set items the player owns (Spectres, gems, prints, …).
+    pub others: Vec<OtherItem>,
+    /// UniqueNames of finished items the player owns — used to dedupe the
+    /// "not owned yet" catalog against real inventory. Not serialized.
+    #[serde(skip)]
+    pub owned_uniques: std::collections::HashSet<String>,
 }
 
-struct Classified {
+/// Guess the weapon class (primary/secondary/melee) from any number of game
+/// item-type paths and physical part tokens.
+fn weapon_class<'a>(paths: impl Iterator<Item = &'a str>, tokens: &[String]) -> Option<String> {
+    let melee_tok = tokens.iter().any(|t| MELEE_TOKENS.contains(&t.as_str()));
+    let mut cls: Option<&'static str> = None;
+    for p in paths {
+        let l = p.to_lowercase();
+        if l.contains("/melee/") || l.contains("/fedgloves/") {
+            cls = Some("melee");
+            break;
+        }
+        if l.contains("/longguns/") || l.contains("/bows/") || l.contains("/rifles/") || l.contains("/shotguns/") {
+            cls.get_or_insert("primary");
+        }
+        if l.contains("/pistols/") || l.contains("/throwingweapons/") {
+            cls.get_or_insert("secondary");
+        }
+    }
+    cls.map(|s| s.to_string()).or_else(|| {
+        if melee_tok { Some("melee".to_string()) } else { None }
+    })
+}
+
+pub struct Classified {
     /// Base name with its original casing, e.g. `Akarius`.
-    stem: String,
-    prime: bool,
+    pub stem: String,
+    pub prime: bool,
     /// Physical part token, e.g. `Barrel` (None for the main blueprint).
-    slot: Option<String>,
+    pub slot: Option<String>,
     /// True when this entry is a blueprint.
-    blueprint: bool,
+    pub blueprint: bool,
+}
+
+/// Sentinel-weapon parts (Cerebrum / weapon Systems under `/WeaponParts/`)
+/// are not tracked at all: they level with their companion by design.
+fn is_sentinel_weapon_part(item_type: &str) -> bool {
+    if !item_type.contains("/WeaponParts/") {
+        return false;
+    }
+    let seg = item_type.rsplit('/').next().unwrap_or("");
+    seg.ends_with("Cerebrum") || seg.ends_with("Systems")
 }
 
 /// Turn a game item type into a `Classified`, or None if the type is not a
 /// recognizable part / blueprint.
-fn classify(item_type: &str) -> Option<Classified> {
+pub fn classify(item_type: &str) -> Option<Classified> {
+    if is_sentinel_weapon_part(item_type) {
+        return None;
+    }
     let is_part = item_type.contains("/WeaponParts/") || item_type.contains("/WarframeRecipes/");
     // A blueprint counts only when it lives in a set-building directory, or
     // directly under `/Recipes/` (standalone weapon blueprints such as
@@ -254,9 +318,9 @@ impl Group {
 }
 
 /// Canonical slot list for warframes: always the same five.
-const WARFRAME_SLOTS: &[&str] = &["Blueprint", "Neuroptics", "Chassis", "Systems", "Helmet"];
-const GUN_SLOTS: &[&str] = &["Blueprint", "Barrel", "Receiver", "Stock"];
-const MELEE_SLOTS: &[&str] = &["Blueprint", "Blade", "Handle"];
+pub const WARFRAME_SLOTS: &[&str] = &["Blueprint", "Neuroptics", "Chassis", "Systems", "Helmet"];
+pub const GUN_SLOTS: &[&str] = &["Blueprint", "Barrel", "Receiver", "Stock"];
+pub const MELEE_SLOTS: &[&str] = &["Blueprint", "Blade", "Handle"];
 
 /// Analyze the decrypted WorldState root.
 pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyReport {
@@ -294,12 +358,48 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         }
     };
 
+    // Non-set crafted items the player owns — Spectre blueprints, Deimos /
+    // Eidolon materials, Kubrow trait prints, ability overrides, unreleased
+    // frame components… They live under `/Lotus/Types/Recipes/` but build no
+    // Warframe/weapon/sentinel set.
+    let mut others: std::collections::BTreeMap<String, OtherItem> =
+        std::collections::BTreeMap::new();
+    let mut other_rec = |item_type: &str, count: i64| {
+        if !item_type.starts_with("/Lotus/Types/Recipes/") || is_sentinel_weapon_part(item_type) {
+            return;
+        }
+        let junk = match classify(item_type) {
+            None => true,
+            Some(c) => JUNK_STEMS.contains(&c.stem.to_lowercase().as_str()),
+        };
+        if !junk {
+            return;
+        }
+        let Some(last) = item_type.rsplit('/').next() else { return };
+        let Some(stem) = last
+            .strip_suffix("Blueprint")
+            .or_else(|| last.strip_suffix("Component"))
+            .filter(|s| !s.is_empty())
+        else {
+            return;
+        };
+        let e = others.entry(stem.to_lowercase()).or_insert_with(|| OtherItem {
+            name: pretty_name(stem, false),
+            name_ru: None,
+            pic: None,
+            item_type: item_type.to_string(),
+            count: 0,
+        });
+        e.count += count;
+    };
+
     // Built parts / components.
     if let Some(arr) = root.get("MiscItems").and_then(|v| v.as_array()) {
         for item in arr {
             let Some(ty) = item.get("ItemType").and_then(|v| v.as_str()) else { continue };
             let count = item.get("ItemCount").and_then(|v| v.as_i64()).unwrap_or(1);
             record(ty, count);
+            other_rec(ty, count);
         }
     }
     // Blueprints.
@@ -307,6 +407,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         for item in arr {
             let Some(ty) = item.get("ItemType").and_then(|v| v.as_str()) else { continue };
             record(ty, 1);
+            other_rec(ty, 1);
         }
     }
 
@@ -314,6 +415,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
     // carry an ItemId). Compared exactly, so "Frost" never matches "FrostPrime".
     let mut owned_names: std::collections::HashMap<String, (String, Option<u64>)> =
         std::collections::HashMap::new();
+    let mut owned_uniques: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (_, v) in root.iter() {
         let Some(arr) = v.as_array() else { continue };
         for item in arr {
@@ -321,6 +423,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             if item.get("ItemId").is_none() {
                 continue;
             }
+            owned_uniques.insert(ty.to_string());
             if let Some(last) = ty.rsplit('/').next() {
                 let xp = item.get("XP").and_then(|v| v.as_u64());
                 owned_names
@@ -396,11 +499,23 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             name_ru: None,
             pic: None,
             can_build,
+            weapon_class: (matches!(kind, SetKind::Weapon)).then(|| {
+                let paths = g
+                    .slots
+                    .values()
+                    .filter_map(|(_, _, ty)| ty.as_deref())
+                    .chain(owned_info.map(|(t, _)| t.as_str()).into_iter());
+                weapon_class(paths, &g.tokens)
+            })
+            .flatten(),
             parts,
         });
     }
 
-    AssemblyReport { sets }
+    let mut others: Vec<OtherItem> = others.into_values().collect();
+    others.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+
+    AssemblyReport { sets, others, owned_uniques }
 }
 
 #[cfg(test)]
