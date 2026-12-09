@@ -30,6 +30,21 @@ const PART_TOKENS: &[&str] = &[
 /// Tokens that mean a melee-style weapon (vs. a gun).
 const MELEE_TOKENS: &[&str] = &["Blade", "Handle", "Grip", "Hilt", "Stars", "Guard"];
 
+/// Recipe directories that actually build a Warframe / weapon / sentinel set.
+/// Everything else under `/Recipes/` is noise for this tab: Spectres
+/// (`/Components/`), Deimos/Eidolon gems and ores, Kubrow trait prints,
+/// ability overrides, pet/boat parts, Solaris relics, clan tech, keys…
+const SET_DIRS: &[&str] = &[
+    "/Recipes/Weapons/",
+    "/Recipes/WarframeRecipes/",
+    "/Recipes/ArchwingRecipes/",
+    "/Recipes/SentinelRecipes/",
+];
+
+/// Internal placeholder stems that are not real, obtainable items
+/// (unreleased Warframes / quest trinkets found in the game files).
+const JUNK_STEMS: &[&str] = &["anima", "animus", "hunhowtrinket"];
+
 /// Which group a set belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -116,7 +131,16 @@ struct Classified {
 /// recognizable part / blueprint.
 fn classify(item_type: &str) -> Option<Classified> {
     let is_part = item_type.contains("/WeaponParts/") || item_type.contains("/WarframeRecipes/");
-    let is_blueprint = item_type.contains("/Recipes/") && item_type.ends_with("Blueprint");
+    // A blueprint counts only when it lives in a set-building directory, or
+    // directly under `/Recipes/` (standalone weapon blueprints such as
+    // `Recipes/CronusBlueprint`).
+    let in_set_dir = SET_DIRS.iter().any(|d| item_type.contains(d));
+    let standalone = item_type.starts_with("/Lotus/Types/Recipes/")
+        && !item_type["/Lotus/Types/Recipes/".len()..].contains('/')
+        && item_type.ends_with("Blueprint");
+    let is_blueprint = item_type.contains("/Recipes/")
+        && item_type.ends_with("Blueprint")
+        && (in_set_dir || standalone);
     if !is_part && !is_blueprint {
         return None;
     }
@@ -241,8 +265,16 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
 
     let mut record = |item_type: &str, count: i64| {
         let Some(c) = classify(item_type) else { return };
+        if JUNK_STEMS.contains(&c.stem.to_lowercase().as_str()) {
+            return;
+        }
         let kind = kind_of(item_type);
         let key = (c.stem.to_lowercase(), c.prime, kind);
+        // Entries that record nothing (e.g. a decorative component that is
+        // neither a part nor a blueprint) must not create empty groups.
+        if c.slot.is_none() && !c.blueprint {
+            return;
+        }
         let g = groups.entry(key).or_insert_with(|| Group {
             display_stem: c.stem.clone(),
             slots: std::collections::BTreeMap::new(),
@@ -326,6 +358,12 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         };
         let owned_info = owned_names.get(&owned_key);
         let owned = owned_info.is_some();
+
+        // Drop phantom sets: nothing observed, not owned — e.g. a decorative
+        // MiscItem that only created an empty group before the fix above.
+        if !owned && g.slots.is_empty() {
+            continue;
+        }
 
         let parts: Vec<PartSlot> = canonical
             .iter()

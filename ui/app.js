@@ -158,18 +158,15 @@ const CATEGORY_RU = {
   "Secondary Weapons": "Вторичное оружие",
   "Melee": "Оружие ближнего боя",
   "Sentinels": "Сентинелы",
-  "Sentinel Weapons": "Оружие сентинелов",
-  "Archwing": "Арквинги",
+  "Pets": "Питомцы",
+  "Archwing": "Арчвинги",
   "Operator Amps": "Усилители",
-  "Operator Suits": "Костюмы оператора",
-  "K-Drive": "К-Драйвы (доски)",
-  "Kaithe": "Кайты",
   "Robots": "Роботы",
 };
 const CATEGORY_ORDER = [
   "Warframes", "Primary Weapons", "Secondary Weapons", "Melee",
-  "Sentinels", "Sentinel Weapons", "Archwing",
-  "Operator Amps", "Operator Suits", "K-Drive", "Kaithe", "Robots",
+  "Sentinels", "Pets", "Archwing",
+  "Operator Amps", "Robots",
 ];
 
 const PART_LABELS = {
@@ -243,7 +240,9 @@ function prettyName(type) {
 
 // ---------- item metadata (names + icons from AlecaFrame cachedData) ----------
 
-const CDN_IMG = "https://cdn.warframestat.us/img/";
+// Direct raw.githubusercontent URLs. cdn.warframestat.us 301-redirects there,
+// and hundreds of parallel redirects stall WebView2 image loads forever.
+const CDN_IMG = "https://raw.githubusercontent.com/wfcd/warframe-items/master/data/img/";
 
 function meta(type) { return state.meta[type] || null; }
 
@@ -406,6 +405,16 @@ function wireChips(page) {
     b.addEventListener("click", () => { state.cat = b.dataset.cat; renderAll(); }));
 }
 
+// Accordion behaviour: opening a section closes the other sections of the
+// same page, so the list never grows into one long scroll.
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!d.open || !d.classList?.contains("sect")) return;
+  d.parentElement?.querySelectorAll("details.sect[open]").forEach((o) => {
+    if (o !== d) o.open = false;
+  });
+}, true);
+
 function sectionHtml(key, title, count, bodyHtml, open = false) {
   // Collapsed by default; open when a filter chip selects a single category.
   // The browser keeps the user's open/close state while they stay on the tab.
@@ -490,7 +499,20 @@ function renderInventory() {
 // and necramechs (separate XP tables for ranks 31–40).
 const OVERLEVEL_WEAPON = [930500, 962000, 1506500, 1540000, 2152500, 2188000, 2872500, 2910000, 3670500, 3710000];
 const OVERLEVEL_NECH = [1861000, 1924000, 3013000, 3080000, 4305000, 4376000, 5745000, 5820000, 7341000, 7420000];
-const FRAME_LIKE = new Set(["Warframes", "Sentinels", "Kaithe", "Robots"]);
+const FRAME_LIKE = new Set(["Warframes", "Sentinels", "Pets", "Robots"]);
+
+/** Over-level XP table for Kuva / Tenet / Coda / Paracesis weapons, if any.
+ *  Internal type names lie (Tenet Diplos is `CrpBriefcaseAkimboPistol`,
+ *  Coda Bassocyst is `1999InfShotgunWeapon`), so the localized display name
+ *  is checked first and only the LAST path segment as a fallback. */
+function overLevelTable(itemType, frame) {
+  if (frame) return null;
+  const m = meta(itemType);
+  const last = (itemType || "").split("/").pop() || "";
+  const hit = /\b(kuva|tenet|coda|paracesis)\b/i.test(m?.name || "")
+    || /Kuva|Tenet|Coda|Paracesis/.test(last);
+  return hit ? OVERLEVEL_WEAPON : null;
+}
 
 function masteryInfo(itemType, category, xp) {
   const ty = norm(itemType);
@@ -499,8 +521,7 @@ function masteryInfo(itemType, category, xp) {
     (category === "Archwing" && (ty.includes("spacesuit") || ty.includes("/archwingsuits")));
   const points = frame ? 200 : 100;
   const curve = frame ? 1000 : 500;
-  const over = necro ? OVERLEVEL_NECH
-    : (!frame && /tenno|paracesis|coda/.test(ty) ? OVERLEVEL_WEAPON : null);
+  const over = necro ? OVERLEVEL_NECH : overLevelTable(itemType, frame);
   const cap = over ? 40 : 30;
   const cum = (n) => (over && n > 30 ? over[n - 31] : curve * n * n);
   let rank = 0;

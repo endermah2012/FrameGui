@@ -105,22 +105,20 @@ const EQUIPMENT_CATEGORIES: &[(&str, &str)] = &[
     ("Shotguns", "Primary Weapons"),
     ("Melee", "Melee"),
     ("Sentinels", "Sentinels"),
-    ("SentinelWeapons", "Sentinel Weapons"),
+    // Sentinel weapons level together with their companion — no separate row.
+    ("SentinelWeapons", "Sentinels"),
     ("Archwing", "Archwing"),
     ("ArchwingPrimary", "Archwing"),
     ("ArchwingMelee", "Archwing"),
     ("SpaceSuits", "Archwing"),
     ("SpaceWeapons", "Archwing"),
     ("OperatorAmps", "Operator Amps"),
-    ("OperatorSuits", "Operator Suits"),
-    ("Kavor", "K-Drive"),
-    ("Kulstar", "K-Drive"),
-    ("Zanukas", "K-Drive"),
-    ("Scoops", "K-Drive"),
-    ("Raptors", "K-Drive"),
-    ("Horses", "Kaithe"),
+    ("KubrowPets", "Pets"),
+    ("CatbrowPets", "Pets"),
     ("Robots", "Robots"),
 ];
+// Deliberately not shown: K-Drives/boards, Kaithe mounts and operator suits —
+// the user considers them noise. Add mappings here if that ever changes.
 
 impl Inventory {
     /// Build the typed view from the decrypted root object.
@@ -133,10 +131,29 @@ impl Inventory {
             ..Default::default()
         };
 
+        // Pets (Kubrow/Catbrow) carry no XP on the entry itself — it lives in
+        // the separate XPInfo array. Build a lookup first so we can fill it in.
+        let xp_info: std::collections::HashMap<String, u64> = obj
+            .get("XPInfo")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter().filter_map(|v| {
+                    let ty = v.get("ItemType")?.as_str()?;
+                    let xp = v.get("XP")?.as_u64()?;
+                    Some((ty.to_string(), xp))
+                }).collect()
+            })
+            .unwrap_or_default();
+
         for (key, category) in EQUIPMENT_CATEGORIES {
             if let Some(items) = obj.get(*key).and_then(Value::as_array) {
                 for item in items.iter() {
-                    if let Ok(owned) = serde_json::from_value::<OwnedItem>(item.clone()) {
+                    if let Ok(mut owned) = serde_json::from_value::<OwnedItem>(item.clone()) {
+                        if owned.xp.is_none() {
+                            if let Some(ty) = &owned.item_type {
+                                owned.xp = xp_info.get(ty.as_str()).copied();
+                            }
+                        }
                         inv.equipment.push(Equipment {
                             category,
                             item: owned,

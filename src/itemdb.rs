@@ -10,7 +10,7 @@
 //! - `json/*.json`     — per-category DBs with `uniqueName`, `name`, `imageName`
 //!
 //! Icons themselves are fetched by the UI from the public CDN
-//! `https://cdn.warframestat.us/img/<pic>`.
+//! `https://raw.githubusercontent.com/wfcd/warframe-items/master/data/img/<pic>`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -52,6 +52,14 @@ struct DbEntry {
     unique_name: Option<String>,
     name: Option<String>,
     image_name: Option<String>,
+    #[serde(default)]
+    components: Option<Vec<DbComp>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DbComp {
+    unique_name: Option<String>,
 }
 
 /// Per-category DBs worth loading (skip the huge `Relics.json`, which the
@@ -87,12 +95,30 @@ const PART_SEGMENTS: &[&str] = &[
     "chassis", "systems", "upperlimb", "lowerlimb", "weapon", "horn", "tail",
 ];
 
+/// Manual overrides for sets whose grouped stem is an internal placeholder
+/// that matches no display name in any DB (key = normalized stem+prime).
+/// Each maps to the finished item's uniqueName.
+const SET_OVERRIDES: &[(&str, &str)] = &[
+    ("1hshotgunprime", "/Lotus/Weapons/Tenno/Pistols/AllNew1hSG/AllNew1hSG"), // Euphona Prime
+    ("crpgunblade", "/Lotus/Weapons/Corpus/Melee/Gunblade/CrpGunBlade/CrpGunbladeWeapon"), // Stropha
+    ("inftransformclawsweapon", "/Lotus/Weapons/Infested/Melee/InfTransformClaw/InfTransformClawsWeapon"), // Keratinos
+    ("daxduviriasymmetricallongbow", "/Lotus/Weapons/Tenno/Bows/DaxDuviriAsymetricalBow/DaxDuviriAsymmetricalLongBowPlayerWeapon"), // Cinta
+    ("lidaggerprime", "/Lotus/Weapons/Tenno/ThrowingWeapons/PrimeLiDagger/PrimeLiDagger"), // Spira Prime
+    ("lightninggunprime", "/Lotus/Weapons/Tenno/LongGuns/PrimeLightningGun/PrimeLightningGun"), // Vadarya Prime
+    ("carriersentinelprime", "/Lotus/Types/Sentinels/SentinelPowersuits/PrimeCarrierPowerSuit"), // Carrier Prime
+    ("nautilussentinelprime", "/Lotus/Types/Sentinels/SentinelPowersuits/NautilusPrimeSentinelPowerSuit"), // Nautilus Prime
+];
+
 pub struct ItemDb {
     items: HashMap<String, ItemMeta>,
     /// Lowercased last path segment of *finished* items (no part suffixes)
     /// → their uniqueName. Lets the UI resolve a set's Russian name and icon
     /// from the stem it grouped parts under, e.g. `AHBoltace` → «Телос Болтэс».
     stem_index: HashMap<String, String>,
+    /// Blueprint/component stems → the finished item they belong to
+    /// (alnum-only lowercased key). Covers frames whose game paths use
+    /// internal names: `WolfFrameBlueprint` → Voruna, `Frumentarius…` → Cyte-09.
+    alias_index: HashMap<String, String>,
 }
 
 /// basic.json occasionally stores a full URL (e.g. a wikia link) instead of a
@@ -117,7 +143,7 @@ fn normalize_pic(pic: &str) -> String {
 
 impl ItemDb {
     fn empty() -> Self {
-        Self { items: HashMap::new(), stem_index: HashMap::new() }
+        Self { items: HashMap::new(), stem_index: HashMap::new(), alias_index: HashMap::new() }
     }
 
     /// Build the finished-item stem index from whatever was loaded. Two keys
@@ -179,21 +205,41 @@ impl ItemDb {
         }
 
         // 2) json/*.json — per-category name/imageName (fills gaps for mods, parts…).
+        //    Also index component blueprint stems as aliases of the finished
+        //    item, so `WolfFrame` resolves to Voruna's meta.
+        let mut aliases: HashMap<String, String> = HashMap::new();
         for file in DB_FILES {
             let path = cached_data.join("json").join(file);
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
             let Ok(entries) = serde_json::from_str::<Vec<DbEntry>>(&text) else { continue };
             for entry in entries {
                 let Some(unique) = entry.unique_name else { continue };
-                let meta = db.items.entry(unique).or_default();
+                let meta = db.items.entry(unique.clone()).or_default();
                 if meta.name.is_none() {
                     meta.name = entry.name;
                 }
                 if meta.pic.is_none() {
                     meta.pic = entry.image_name.map(|p| normalize_pic(&p));
                 }
+                for comp in entry.components.iter().flatten().filter_map(|c| c.unique_name.as_deref()) {
+                    let Some(last) = comp.rsplit('/').next() else { continue };
+                    let stem = last
+                        .strip_suffix("Blueprint")
+                        .or_else(|| last.strip_suffix("Component"))
+                        .filter(|s| !s.is_empty());
+                    let Some(stem) = stem else { continue };
+                    let key: String = stem
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric())
+                        .collect::<String>()
+                        .to_lowercase();
+                    if key.len() >= 3 {
+                        aliases.entry(key).or_insert_with(|| unique.clone());
+                    }
+                }
             }
         }
+        db.alias_index = aliases;
 
         // 3) json/lang.json — Russian names (last, so EN/pic above win).
         if let Ok(text) = std::fs::read_to_string(cached_data.join("json").join("lang.json")) {
@@ -267,7 +313,17 @@ pub fn meta_for(types: &[String]) -> HashMap<String, ItemMeta> {
 pub fn set_meta_for(stem: &str, prime: bool) -> Option<ItemMeta> {
     let db = shared_db();
     let base = if prime { format!("{stem}Prime") } else { stem.to_string() };
-    let unique = db.stem_index.get(&base.to_lowercase())?;
+    let key: String = base
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_lowercase();
+    let unique = SET_OVERRIDES
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, u)| *u)
+        .or_else(|| db.stem_index.get(&key).map(String::as_str))
+        .or_else(|| db.alias_index.get(&key).map(String::as_str))?;
     db.items.get(unique).cloned()
 }
 

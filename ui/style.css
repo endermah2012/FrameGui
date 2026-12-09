@@ -169,9 +169,12 @@ h2.section {
   border-radius: var(--radius);
   padding: 8px 12px;
 }
-/* v0.4: item icons from the CDN; hidden on error via onerror=remove() */
-.item .ico, .item .ico-missing {
+/* v0.4: item icons from the CDN; hidden on error via onerror=remove().
+   Generic .ico rule: every icon anywhere is fixed-size and never stretches,
+   whatever container it lands in. */
+img.ico, .item .ico, .item .ico-missing {
   width: 28px; height: 28px; flex-shrink: 0;
+  max-width: 32px; max-height: 32px;
   object-fit: contain; border-radius: 4px;
   background: rgba(255,255,255,0.04);
 }
@@ -336,7 +339,7 @@ h2.section {
 /* Assembly set cards */
 .cards-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); display: grid; gap: 10px; }
 .card.set h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 14px; }
-.card.set h3 .set-ico { width: 30px; height: 30px; flex-shrink: 0; }
+.card.set h3 .set-ico { width: 30px; height: 30px; flex-shrink: 0; object-fit: contain; }
 .card.set h3 .set-name { flex: 0 1 auto; }
 .badge.mastery-b { background: #2a2438; color: #b48cff; }
 .card.set.is-owned { border-color: var(--green); }
