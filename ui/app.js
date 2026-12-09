@@ -1,7 +1,28 @@
 // FrameGui UI logic. Talks to the Rust backend via Tauri invoke/event API.
 
-const invoke = window.__TAURI__.core.invoke;
-const listen = window.__TAURI__.event.listen;
+// Defensive: if the Tauri API is missing (e.g. opened as a plain file), show
+// a readable error instead of dying on line 1.
+const hasTauri = typeof window.__TAURI__ !== "undefined";
+const invoke = hasTauri
+  ? window.__TAURI__.core.invoke
+  : async () => { throw new Error("Tauri API недоступен — запускайте framegui.exe, а не index.html"); };
+const listen = hasTauri
+  ? window.__TAURI__.event.listen
+  : async () => {};
+
+const SETTINGS_KEY = "framegui.settings";
+
+function loadSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings(s) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
 
 const state = {
   game: null,        // { inventory, assembly }
@@ -82,10 +103,22 @@ function esc(s) {
 
 async function loadState() {
   setStatus("чтение кэша…");
+  const s = loadSettings();
   try {
-    state.game = await invoke("get_state");
+    state.game = await invoke("get_state", {
+      cachePath: s.cachePath || null,
+      keyHex: s.keyHex || null,
+      ivHex: s.ivHex || null,
+    });
     showError(null);
     setStatus("обновлено " + new Date().toLocaleTimeString("ru-RU"));
+    // Point the file watcher at the directory we actually read from.
+    try {
+      const info = await invoke("cache_info", { cachePath: s.cachePath || null });
+      const dir = info.path.replace(/[\\/][^\\/]*$/, "");
+      invoke("watch_dir", { dir });
+      state.cacheInfo = info;
+    } catch { /* non-critical */ }
   } catch (e) {
     showError(String(e));
     setStatus("ошибка");
@@ -377,6 +410,66 @@ function renderTimers() {
   page.innerHTML = html;
 }
 
+// ---------- settings ----------
+
+function renderSettings() {
+  const page = $("#tab-settings");
+  const s = loadSettings();
+  const info = state.cacheInfo || {};
+  const modified = info.modified
+    ? new Date(info.modified * 1000).toLocaleString("ru-RU")
+    : "—";
+  const sizeKb = info.bytes ? Math.round(info.bytes / 1024).toLocaleString("ru-RU") : "—";
+
+  page.innerHTML = `
+    <h2 class="section">Кэш AlecaFrame</h2>
+    <div class="settings-card">
+      <p class="hint">FrameGui читает только этот файл, ничего не записывает и не обращается к памяти игры.</p>
+      <div class="field"><label>Путь к lastData.dat (пусто = найти автоматически)</label>
+        <input id="set-cache" type="text" placeholder="${esc(info.path || "%LOCALAPPDATA%\\AlecaFrame\\lastData.dat")}" value="${esc(s.cachePath || "")}"></div>
+      <div class="field"><label>AES-ключ (hex, 32 символа; пусто = стандартный)</label>
+        <input id="set-key" type="text" placeholder="4c454f2d414c454309454f2d414c4543" value="${esc(s.keyHex || "")}"></div>
+      <div class="field"><label>AES-IV (hex, 32 символа; пусто = стандартный)</label>
+        <input id="set-iv" type="text" placeholder="313246474233362d4c45332d713d2f00" value="${esc(s.ivHex || "")}"></div>
+      <div class="btn-row">
+        <button id="set-save" class="btn">Сохранить и перечитать</button>
+        <button id="set-reset" class="btn ghost">Сбросить</button>
+      </div>
+      <p class="hint">Текущий файл: <b>${esc(info.path || "не найден")}</b><br>
+      Изменён: ${modified} · Размер: ${sizeKb} КБ</p>
+    </div>
+
+    <h2 class="section">Warframe Market</h2>
+    <div class="settings-card">
+      <p class="hint">Скоро: цены и ордера warframe.market. Токен будет храниться в диспетчере учётных данных Windows, а не в файлах.</p>
+      <div class="field"><label>Identity токен (пока не активно)</label>
+        <input id="set-market-token" type="password" disabled placeholder="будущая интеграция"></div>
+    </div>
+
+    <h2 class="section">О приложении</h2>
+    <div class="settings-card">
+      <p class="hint">FrameGui v0.1 — свободная альтернатива AlecaFrame. Без рекламы, без подписок, без чтения памяти игры.<br>
+      Таймеры: api.warframestat.us (обновление каждые 5 минут).</p>
+    </div>
+  `;
+
+  $("#set-save").addEventListener("click", async () => {
+    saveSettings({
+      cachePath: $("#set-cache").value.trim(),
+      keyHex: $("#set-key").value.trim(),
+      ivHex: $("#set-iv").value.trim(),
+    });
+    await loadState();
+    renderSettings();
+    renderAll();
+  });
+  $("#set-reset").addEventListener("click", () => {
+    localStorage.removeItem(SETTINGS_KEY);
+    renderSettings();
+    loadState().then(renderAll);
+  });
+}
+
 // ---------- tick & wiring ----------
 
 function tickCountdowns() {
@@ -391,6 +484,7 @@ function renderAll() {
   else if (state.tab === "loadout") renderLoadout();
   else if (state.tab === "assembly") renderAssembly();
   else if (state.tab === "timers") renderTimers();
+  else if (state.tab === "settings") renderSettings();
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {
@@ -433,11 +527,15 @@ listen("cache-changed", () => {
 // ---------- boot ----------
 
 (async function boot() {
-  renderAll();
-  await loadState();
-  renderAll();
-  loadWorldstate().then(renderAll);
-  setInterval(tickCountdowns, 1000);
-  // Refresh worldstate every 5 minutes.
-  setInterval(() => loadWorldstate(true).then(() => state.tab === "timers" && renderTimers()), 5 * 60 * 1000);
+  try {
+    renderAll();
+    await loadState();
+    renderAll();
+    loadWorldstate().then(renderAll);
+    setInterval(tickCountdowns, 1000);
+    // Refresh worldstate every 5 minutes.
+    setInterval(() => loadWorldstate(true).then(() => state.tab === "timers" && renderTimers()), 5 * 60 * 1000);
+  } catch (e) {
+    showError(String(e));
+  }
 })();
