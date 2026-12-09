@@ -1,0 +1,31 @@
+[package]
+name = "framegui"
+version = "0.1.0"
+edition = "2024"
+description = "Open-source, ad-free Warframe inventory companion. Reads the local AlecaFrame cache; never touches game memory."
+license = "MIT"
+repository = "https://github.com/endermah2012/FrameGui"
+
+[lib]
+name = "framegui_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "framegui"
+path = "src/main.rs"
+
+[[bin]]
+name = "wfkit"
+path = "src/bin/wfkit.rs"
+
+[dependencies]
+aes = "0.9.4"
+cbc = { version = "0.2.1", features = ["alloc"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+ureq = { version = "3", features = ["json"] }
+notify = "6"
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
