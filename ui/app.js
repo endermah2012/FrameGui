@@ -1,5 +1,5 @@
 // FrameGui UI logic. Talks to the Rust backend via Tauri invoke/event API.
-// Supports Russian and English (toggle in the top-right corner).
+// Supports Russian and English (toggle in Settings).
 
 const hasTauri = typeof window.__TAURI__ !== "undefined";
 const invoke = hasTauri
@@ -36,17 +36,16 @@ const I18N = {
     found: "найдено: {n}",
     shown: "показано: {n}",
     sets_count: "наборов: {n}",
+    sec_all: "Всё",
     sec_mods: "Моды",
     sec_consumables: "Расходники",
     sec_misc: "Прочее",
     sec_quests: "Квесты",
-    quest_done: "выполнено {a} из {b}",
     empty_mods: "Модов нет",
     empty_consumables: "Расходников нет",
     empty_misc: "Нет записей",
     empty_equip: "Экипировка не найдена",
     empty_sets: "Нет собираемых предметов",
-    badge_prime: "Prime",
     badge_owned: "В инвентаре",
     badge_build: "Можно собрать",
     kind_warframe: "Варфреймы",
@@ -63,8 +62,19 @@ const I18N = {
     baro_absent: "Baro Ki'Teer сейчас не в доке",
     timer_ends: "до конца {t}",
     d: "д", h: "ч", m: "м", s: "с",
-    cache_info_now: "Сейчас читается",
-    baro: "Баро",
+    set_lang_title: "Язык интерфейса",
+    lang_ru: "Русский",
+    lang_en: "English",
+    set_cache_title: "Путь к кэшу AlecaFrame",
+    set_cache_path: "Папка с lastData.dat",
+    set_cache_hint: "Оставь пустым для автоопределения. Сейчас читается:",
+    set_keys_title: "Ключ и IV (обычно не нужны)",
+    set_save: "Сохранить",
+    set_reset: "Сбросить",
+    set_market_title: "Warframe Market",
+    set_market_hint: "Интеграция с ценами появится в одном из следующих обновлений. Токен будет храниться в Credential Manager Windows, а не в файле.",
+    set_about_title: "О приложении",
+    set_about_hint: "FrameGui читает локальный кэш AlecaFrame (только чтение) и данные таймеров с warframestat.us. К игровому процессу не обращается.",
   },
   en: {
     tab_inventory: "Inventory",
@@ -87,17 +97,16 @@ const I18N = {
     found: "found: {n}",
     shown: "shown: {n}",
     sets_count: "sets: {n}",
+    sec_all: "All",
     sec_mods: "Mods",
     sec_consumables: "Consumables",
     sec_misc: "Misc",
     sec_quests: "Quests",
-    quest_done: "{a} of {b} completed",
     empty_mods: "No mods",
     empty_consumables: "No consumables",
     empty_misc: "No entries",
     empty_equip: "No equipment found",
     empty_sets: "Nothing to assemble",
-    badge_prime: "Prime",
     badge_owned: "In inventory",
     badge_build: "Can build",
     kind_warframe: "Warframes",
@@ -114,41 +123,43 @@ const I18N = {
     baro_absent: "Baro Ki'Teer is not in dock",
     timer_ends: "ends in {t}",
     d: "d", h: "h", m: "m", s: "s",
-    cache_info_now: "Currently reading",
-    baro: "Baro",
+    set_lang_title: "Interface language",
+    lang_ru: "Русский",
+    lang_en: "English",
+    set_cache_title: "AlecaFrame cache path",
+    set_cache_path: "Folder with lastData.dat",
+    set_cache_hint: "Leave empty for auto-detection. Currently reading:",
+    set_keys_title: "Key & IV (usually not needed)",
+    set_save: "Save",
+    set_reset: "Reset",
+    set_market_title: "Warframe Market",
+    set_market_hint: "Pricing integration will arrive in one of the next updates. The token will be stored in Windows Credential Manager, not in a file.",
+    set_about_title: "About",
+    set_about_hint: "FrameGui reads AlecaFrame's local cache (read-only) and timer data from warframestat.us. It never touches the game process.",
   },
 };
 
-// Category labels (equipment tab).
+// Category labels. Keys match Rust's EQUIPMENT_CATEGORIES values.
 const CATEGORY_RU = {
-  Warframes: "Варфреймы",
-  Pistols: "Пистолеты",
-  "Primary Weapons": "Первичное оружие",
-  Secondary: "Вторичное оружие",
+  "Warframes": "Варфреймы",
+  "Primary Weapons": "Основное оружие",
   "Secondary Weapons": "Вторичное оружие",
-  Rifles: "Винтовки",
-  Shotguns: "Дробовики",
-  "Long Guns": "Длинное оружие",
-  Melee: "Ближний бой",
-  Sentinels: "Стражи",
-  "Sentinel Weapons": "Оружие стражей",
-  Kavor: "K-Drive (Kavor)",
-  Kulstar: "K-Drive (Kulstar)",
-  Zanukas: "K-Drive (Zanuka)",
-  Scoops: "K-Drive (Scoops)",
-  Raptors: "K-Drive (Raptor)",
-  Horses: "Кайты",
-  Robots: "Роботы",
-  "Operator Amps": "Ампулы",
+  "Melee": "Оружие ближнего боя",
+  "Sentinels": "Сентинелы",
+  "Sentinel Weapons": "Оружие сентинелов",
+  "Archwing": "Арквинги",
+  "Operator Amps": "Усилители",
   "Operator Suits": "Костюмы оператора",
+  "K-Drive": "К-Драйвы (доски)",
+  "Kaithe": "Кайты",
+  "Robots": "Роботы",
 };
 const CATEGORY_ORDER = [
-  "Warframes", "Primary Weapons", "Secondary Weapons", "Melee", "Pistols",
-  "Sentinels", "Sentinel Weapons", "Operator Amps", "Operator Suits",
-  "Kavor", "Kulstar", "Zanukas", "Scoops", "Raptors", "Horses", "Robots",
+  "Warframes", "Primary Weapons", "Secondary Weapons", "Melee",
+  "Sentinels", "Sentinel Weapons", "Archwing",
+  "Operator Amps", "Operator Suits", "K-Drive", "Kaithe", "Robots",
 ];
 
-// Part slot labels for the assembly tab.
 const PART_LABELS = {
   ru: {
     Blueprint: "Чертёж", Neuroptics: "Нейрооптика", Chassis: "Каркас",
@@ -162,7 +173,7 @@ const PART_LABELS = {
     RightGauntlet: "Правый наруч", Gauntlet: "Наруч", Glove: "Перчатка",
     Rivet: "Заклёпка", Carapace: "Панцирь",
   },
-  en: {}, // English uses the token itself.
+  en: {},
 };
 
 function partLabel(token) {
@@ -187,6 +198,7 @@ const state = {
   game: null,
   worldstate: null,
   tab: "inventory",
+  cat: "all",         // active category chip per tab
   primeOnly: false,
   query: "",
   lang: localStorage.getItem(LANG_KEY) || "ru",
@@ -199,6 +211,14 @@ const $ = (sel) => document.querySelector(sel);
 
 function fmt(n) { return Number(n ?? 0).toLocaleString(locale()); }
 
+function fmtCompact(n) {
+  try {
+    return new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(Number(n ?? 0));
+  } catch {
+    return fmt(n);
+  }
+}
+
 function prettyName(type) {
   if (!type) return "?";
   const segs = type.split("/").filter(Boolean);
@@ -209,7 +229,6 @@ function prettyName(type) {
 }
 
 function isPrime(name) { return /prime/i.test(name || ""); }
-
 function norm(s) { return (s || "").toLowerCase(); }
 
 function countdown(expiryIso) {
@@ -227,7 +246,11 @@ function countdown(expiryIso) {
   return { text: diff >= 0 ? core : `-${core}`, over: diff < 0 };
 }
 
-function setStatus(text) { $("#status").textContent = text; }
+function setStatus(text, isError) {
+  const el = $("#status");
+  el.textContent = text;
+  el.classList.toggle("error", !!isError);
+}
 
 function esc(s) {
   const div = document.createElement("div");
@@ -260,15 +283,12 @@ async function loadState() {
       if (nowEl) nowEl.textContent = info.path || "—";
       const mtime = info.modified ? new Date(info.modified * 1000).toLocaleString(locale()) : "—";
       const sizeKb = info.bytes ? Math.round(info.bytes / 1024).toLocaleString(locale()) : "—";
-      $("#cache-info").textContent = `${info.path || "—"} · ${sizeKb} КБ · ${mtime}`;
+      $("#cache-info").textContent = `${info.path || "—"} · ${sizeKb} KB · ${mtime}`;
     } catch { /* non-critical */ }
   } catch (e) {
-    setStatus(t("error_short"));
-    $("#status").classList.add("error");
-    $("#status").textContent = `${t("error_short")}: ${String(e)}`;
+    setStatus(`${t("error_short")}: ${String(e)}`, true);
     return;
   }
-  $("#status").classList.remove("error");
 }
 
 async function loadWorldstate(force = false) {
@@ -285,29 +305,35 @@ async function loadWorldstate(force = false) {
 function renderBaroBanner() {
   const el = $("#baro-banner");
   const trader = state.worldstate?.voidTrader;
-  // Show the banner only while Baro is actually here (arrived, not left).
   const active = trader && (!trader.activation || new Date(trader.activation).getTime() <= Date.now());
-  if (!active) {
-    el.hidden = true;
-    return;
-  }
+  if (!active) { el.hidden = true; return; }
   const eta = trader.expiry ? countdown(trader.expiry) : null;
   el.hidden = false;
   el.innerHTML = `◈ ${esc(t("baro_arrived"))} · ${esc(trader.location || "")}` +
     (eta ? ` — ${esc(t("baro_leaves", { t: eta.text }))}` : "");
 }
 
-// ---------- renderers ----------
+// ---------- shared UI pieces ----------
 
-function stackSection(title, stacks, emptyMsg, q) {
-  const list = (stacks || []).filter((s) => !q || norm(prettyName(s.itemType)).includes(q));
-  if (!list.length) return q ? "" : `<h2 class="section">${esc(title)}</h2><div class="empty small">${esc(emptyMsg)}</div>`;
-  const items = list
-    .map((s) => `<div class="item"><span class="name" title="${esc(s.itemType)}">${esc(prettyName(s.itemType))}</span>
-      <span class="count">${fmt(s.itemCount)}</span></div>`)
-    .join("");
-  return `<h2 class="section">${esc(title)} (${list.length})</h2><div class="grid">${items}</div>`;
+function chipsHtml(items, active) {
+  return `<div class="chips">` + items
+    .map((it) => `<button class="chip ${it.key === active ? "on" : ""}" data-cat="${esc(it.key)}">${esc(it.label)}</button>`)
+    .join("") + `</div>`;
 }
+
+function wireChips(page) {
+  page.querySelectorAll("[data-cat]").forEach((b) =>
+    b.addEventListener("click", () => { state.cat = b.dataset.cat; renderAll(); }));
+}
+
+function sectionHtml(key, title, count, bodyHtml) {
+  const open = state.cat === "all";
+  return `<details class="sect"${open ? " open" : ""} data-sect="${esc(key)}">
+    <summary>${esc(title)}${count != null ? ` <span class="cnt">${count}</span>` : ""}</summary>
+    <div class="sect-body">${bodyHtml}</div></details>`;
+}
+
+// ---------- renderers ----------
 
 function renderInventory() {
   const inv = state.game?.inventory;
@@ -317,24 +343,42 @@ function renderInventory() {
   const q = norm(state.query);
   let shown = 0;
 
-  let html = "";
-  const mods = inv.mods || [];
-  shown += mods.length;
-  html += stackSection(t("sec_mods"), mods, t("empty_mods"), q);
-  html += stackSection(t("sec_consumables"), inv.consumables, t("empty_consumables"), q);
-  html += stackSection(t("sec_misc"), inv.misc, t("empty_misc"), q);
+  const stackBody = (stacks) => {
+    const list = (stacks || []).filter((s) => !q || norm(prettyName(s.itemType)).includes(q));
+    shown += list.length;
+    if (!list.length) return `<div class="empty small">${esc(t("nothing_found"))}</div>`;
+    return `<div class="grid">` + list
+      .map((s) => `<div class="item"><span class="name" title="${esc(s.itemType)}">${esc(prettyName(s.itemType))}</span>
+        <span class="count">${fmt(s.itemCount)}</span></div>`)
+      .join("") + `</div>`;
+  };
 
-  const quests = inv.quests || [];
+  const defs = [
+    ["mods", t("sec_mods"), stackBody(inv.mods), t("empty_mods")],
+    ["consumables", t("sec_consumables"), stackBody(inv.consumables), t("empty_consumables")],
+    ["misc", t("sec_misc"), stackBody(inv.misc), t("empty_misc")],
+  ];
+
+  const quests = (inv.quests || []).filter((x) => !q || norm(prettyName(x.itemType)).includes(q));
   const done = quests.filter((x) => x.completed).length;
-  html += `<h2 class="section">${esc(t("sec_quests"))} (${done} / ${quests.length})</h2>`;
-  if (quests.length) {
-    html += `<div class="grid">` + quests
+  defs.push(["quests", t("sec_quests"),
+    `<div class="grid">` + quests
       .map((x) => `<div class="item"><span class="name">${esc(prettyName(x.itemType))}</span>
         <span class="count ${x.completed ? "ok" : ""}">${x.completed ? "✓" : "…"}</span></div>`)
-      .join("") + `</div>`;
-  }
+      .join("") + `</div>`,
+    ""]);
 
-  page.innerHTML = html || `<div class="empty">${esc(t("nothing_found"))}</div>`;
+  const visible = defs.filter((d) => state.cat === "all" || state.cat === d[0]);
+  const chips = [{ key: "all", label: t("sec_all") }]
+    .concat(defs.filter((d) => d[2].includes("grid")).map((d) => ({ key: d[0], label: d[1] })));
+
+  let html = chipsHtml(chips, state.cat);
+  html += visible
+    .map((d) => sectionHtml(d[0], d[1], null, d[2] || `<div class="empty small">${esc(d[3])}</div>`))
+    .join("");
+
+  page.innerHTML = html;
+  wireChips(page);
   $("#counter").textContent = q ? t("found", { n: shown }) : "";
 }
 
@@ -343,31 +387,48 @@ function renderLoadout() {
   const page = $("#tab-loadout");
   if (!inv) { page.innerHTML = `<div class="empty">${esc(t("cache_not_loaded"))}</div>`; return; }
   const q = norm(state.query);
-  const byCategory = {};
-  for (const it of inv.equipment || []) (byCategory[it.category] ||= []).push(it);
 
-  let html = "";
-  let shown = 0;
-  const cats = [...CATEGORY_ORDER.filter((c) => byCategory[c]),
+  // Aggregate duplicates: same item type counted once with ×N.
+  const agg = new Map(); // key -> { category, itemType, xp, count }
+  for (const it of inv.equipment || []) {
+    const k = `${it.category}|${it.itemType}`;
+    const e = agg.get(k);
+    if (e) { e.count++; e.xp = Math.max(e.xp, it.xp); }
+    else agg.set(k, { category: it.category, itemType: it.itemType, xp: it.xp ?? 0, count: 1 });
+  }
+
+  const byCategory = {};
+  for (const e of agg.values()) (byCategory[e.category] ||= []).push(e);
+
+  const present = [...CATEGORY_ORDER.filter((c) => byCategory[c]),
     ...Object.keys(byCategory).filter((c) => !CATEGORY_ORDER.includes(c))];
-  for (const cat of cats) {
+  const chips = [{ key: "all", label: t("sec_all") }]
+    .concat(present.map((c) => ({ key: c, label: categoryLabel(c) })));
+
+  let shown = 0;
+  let html = chipsHtml(chips, state.cat);
+
+  for (const cat of present) {
+    if (state.cat !== "all" && state.cat !== cat) continue;
     const items = (byCategory[cat] || []).filter(
       (it) => (!state.primeOnly || isPrime(it.itemType)) && (!q || norm(prettyName(it.itemType)).includes(q))
     );
     if (!items.length) continue;
-    shown += items.length;
+    shown += items.reduce((a, it) => a + it.count, 0);
     const cards = items
-      .map((it) => {
-        const xp = it.xp >= 1000000 ? (it.xp / 1000000).toFixed(1) + "M"
-          : it.xp >= 1000 ? Math.round(it.xp / 1000) + "K" : String(it.xp ?? 0);
-        return `<div class="item eq ${isPrime(it.itemType) ? "prime" : ""}">
-          <span class="name" title="${esc(it.itemType)}">${esc(prettyName(it.itemType))}</span>
-          <span class="xp">${esc(xp)} XP</span></div>`;
-      })
+      .map((it) => `<div class="item eq ${isPrime(it.itemType) ? "prime" : ""}">
+        <span class="name" title="${esc(it.itemType)}">${esc(prettyName(it.itemType))}
+        ${it.count > 1 ? `<span class="mult">×${it.count}</span>` : ""}</span>
+        <span class="xp">${esc(fmtCompact(it.xp))} XP</span></div>`)
       .join("");
-    html += `<h2 class="section">${esc(categoryLabel(cat))} (${items.length})</h2><div class="grid">${cards}</div>`;
+    html += sectionHtml(cat, categoryLabel(cat), items.length, `<div class="grid">${cards}</div>`);
   }
-  page.innerHTML = html || `<div class="empty">${esc(q || state.primeOnly ? t("nothing_found") : t("empty_equip"))}</div>`;
+
+  if (!html.includes("sect-body") || shown === 0) {
+    html += `<div class="empty">${esc(q || state.primeOnly ? t("nothing_found") : t("empty_equip"))}</div>`;
+  }
+  page.innerHTML = html;
+  wireChips(page);
   $("#counter").textContent = shown ? t("shown", { n: shown }) : "";
 }
 
@@ -377,11 +438,16 @@ function renderAssembly() {
   if (!asm) { page.innerHTML = `<div class="empty">${esc(t("cache_not_loaded"))}</div>`; return; }
   const q = norm(state.query);
   let shown = 0;
-  let html = "";
 
+  const kinds = ["warframe", "weapon", "sentinel", "other"];
+  const chips = [{ key: "all", label: t("sec_all") }]
+    .concat(kinds.map((k) => ({ key: k, label: t("kind_" + k) })));
+
+  let html = chipsHtml(chips, state.cat);
   const stateClass = { owned: "p-owned", blueprint: "p-bp", missing: "p-missing" };
 
-  for (const kind of ["warframe", "weapon", "sentinel", "other"]) {
+  for (const kind of kinds) {
+    if (state.cat !== "all" && state.cat !== kind) continue;
     const sets = asm.sets
       .filter((s) => s.kind === kind)
       .filter((s) => !state.primeOnly || s.prime)
@@ -391,10 +457,10 @@ function renderAssembly() {
 
     const cards = sets
       .map((s) => {
+        // "Prime" is already part of the name — no separate badge.
         const badges = [
           s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
-          s.prime ? `<span class="badge prime">${esc(t("badge_prime"))}</span>` : "",
         ].join("");
         const parts = s.parts
           .map((p) => {
@@ -408,34 +474,40 @@ function renderAssembly() {
           <ul class="parts">${parts}</ul></div>`;
       })
       .join("");
-    html += `<h2 class="section">${esc(t("kind_" + kind))} (${sets.length})</h2>
-      <div class="grid cards-grid">${cards}</div>`;
+    html += sectionHtml(kind, t("kind_" + kind), sets.length, `<div class="grid cards-grid">${cards}</div>`);
   }
-  page.innerHTML = html || `<div class="empty">${esc(t("empty_sets"))}</div>`;
+
+  if (!html.includes("sect-body")) {
+    html += `<div class="empty">${esc(t("empty_sets"))}</div>`;
+  }
+  page.innerHTML = html;
+  wireChips(page);
   $("#counter").textContent = shown ? t("sets_count", { n: shown }) : "";
 }
 
 // ---------- timers ----------
 
 const CYCLES = [
-  {
-    key: "cetusCycle", ru: "Плоскости Эйдолонов", en: "Plains of Eidolon",
-    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" },
-  },
-  {
-    key: "vallisCycle", ru: "Орб Валлис", en: "Orb Vallis",
-    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" },
-  },
-  {
-    key: "cambionCycle", ru: "Равнины Камбион", en: "Cambion Drift",
-    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" },
-  },
+  { key: "cetusCycle", ru: "Плоскости Эйдолонов", en: "Plains of Eidolon",
+    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" } },
+  { key: "vallisCycle", ru: "Орб Валлис", en: "Orb Vallis",
+    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" } },
+  { key: "cambionCycle", ru: "Равнины Камбион", en: "Cambion Drift",
+    day: { ru: "День", en: "Day" }, night: { ru: "Ночь", en: "Night" } },
 ];
 
 const TIER_RU = {
   Ancient: "Древний", Radiant: "Сияющий", Refinement: "Рафинированный",
   Flawless: "Безупречный", Exceptional: "Исключительный", Intergalactic: "Межгалактический",
 };
+
+// Eta element that the per-second tick updates without re-rendering.
+function etaHtml(expiry, prefix) {
+  const eta = countdown(expiry);
+  if (!eta) return "";
+  const text = prefix ? t(prefix.key, { t: eta.text }) : eta.text;
+  return `<div class="eta ${eta.over ? "over" : ""}" data-exp="${esc(expiry)}" data-prefix="${esc(prefix ? prefix.key : "")}">${esc(text)}</div>`;
+}
 
 function renderTimers() {
   const ws = state.worldstate;
@@ -448,14 +520,13 @@ function renderTimers() {
   const trader = ws.voidTrader;
   if (trader) {
     const active = !trader.activation || new Date(trader.activation).getTime() <= Date.now();
-    const eta = trader.expiry ? countdown(trader.expiry) : null;
     html += `<div class="card timer baro-card ${active ? "here" : ""}">
       <div class="title">${esc(t("baro_title"))}${active ? " · " + esc(t("baro_arrived")) : ""}</div>
       <div class="sub">${esc(trader.location || "")}</div>
-      ${active && eta ? `<div class="eta">${esc(t("baro_leaves", { t: eta.text }))}</div>` : ""}</div>`;
+      ${active ? etaHtml(trader.expiry, { key: "baro_leaves" }) : ""}</div>`;
   }
 
-  // Planet cycles (Earth removed: same location as Plains of Eidolon).
+  // Planet cycles (Earth removed: it is the same location as Plains of Eidolon).
   html += `<h2 class="section">${esc(t("cyc_title"))}</h2><div class="cycle-row">`;
   for (const meta of CYCLES) {
     const c = ws[meta.key];
@@ -465,9 +536,8 @@ function renderTimers() {
     const eta = countdown(c.expiry);
     html += `<div class="cycle"><div class="where">${esc(L === "ru" ? meta.ru : meta.en)}</div>
       <div class="state ${dayish ? "day" : "night"}">${esc(st)}</div>
-      <div class="eta">${eta ? eta.text : ""}</div></div>`;
+      <div class="eta" data-exp="${esc(c.expiry || "")}">${eta ? eta.text : ""}</div></div>`;
   }
-  // Zariman (Grineer vs Corpus control).
   const zar = ws.zarimanCycle;
   if (zar) {
     const corpus = zar.isCorpus === true || zar.state === "corpus";
@@ -475,9 +545,8 @@ function renderTimers() {
     const eta = countdown(zar.expiry);
     html += `<div class="cycle"><div class="where">${L === "ru" ? "Зариман" : "Zariman"}</div>
       <div class="state ${corpus ? "day" : "night"}">${esc(st)}</div>
-      <div class="eta">${eta ? eta.text : ""}</div></div>`;
+      <div class="eta" data-exp="${esc(zar.expiry || "")}">${eta ? eta.text : ""}</div></div>`;
   }
-  // Duviri.
   const duv = ws.duviriCycle;
   if (duv) {
     const map = {
@@ -488,52 +557,58 @@ function renderTimers() {
     const eta = countdown(duv.expiry);
     html += `<div class="cycle"><div class="where">${L === "ru" ? "Дувари" : "Duviri"}</div>
       <div class="state">${esc(pair[L === "ru" ? 0 : 1])}</div>
-      <div class="eta">${eta ? eta.text : ""}</div></div>`;
+      <div class="eta" data-exp="${esc(duv.expiry || "")}">${eta ? eta.text : ""}</div></div>`;
   }
   html += `</div>`;
 
   // Sortie.
   const sortie = ws.sortie;
   if (sortie) {
-    const eta = countdown(sortie.expiry);
     const variants = (sortie.variants || [])
       .map((v) => `<div class="sub">${esc(v.missionType || "")} — ${esc(v.modifier || "")}</div>`)
       .join("");
     html += `<h2 class="section">${esc(t("sortie_title"))}</h2>
       <div class="card timer"><div class="title">${esc(sortie.region || "")}</div>${variants}
-      ${eta ? `<div class="eta ${eta.over ? "over" : ""}">${esc(t("timer_ends", { t: eta.text }))}</div>` : ""}</div>`;
+      ${etaHtml(sortie.expiry, { key: "timer_ends" })}</div>`;
   }
 
-  // Events (not deals/news — those were removed on purpose).
+  // Events.
   const events = ws.events || [];
   if (events.length) {
     html += `<h2 class="section">${esc(t("ev_title"))}</h2><div class="timer-grid">` + events
-      .map((e) => {
-        const eta = countdown(e.expiry);
-        return `<div class="card timer"><div class="title">${esc(e.description || e.tag || "")}</div>
-          <div class="sub">${esc(e.node || "")}</div>
-          ${eta ? `<div class="eta ${eta.over ? "over" : ""}">${eta.text}</div>` : ""}</div>`;
-      })
+      .map((e) => `<div class="card timer"><div class="title">${esc(e.description || e.tag || "")}</div>
+        <div class="sub">${esc(e.node || "")}</div>${etaHtml(e.expiry)}</div>`)
       .join("") + `</div>`;
   }
 
-  // Fissures — collapsed by default.
+  // Fissures — collapsed by default; the tick no longer re-renders this tab,
+  // so expanding it stays expanded.
   const fiss = ws.fissures || [];
   if (fiss.length) {
     html += `<details class="fissures"><summary>${esc(t("fiss_title"))} (${fiss.length})</summary>
       <div class="timer-grid">` + fiss
       .slice(0, 40)
       .map((f) => {
-        const eta = countdown(f.expiry);
         const tier = L === "ru" ? (TIER_RU[f.tier] || f.tier) : f.tier;
         return `<div class="card timer"><div class="title">${esc(tier || "")} · ${esc(f.missionType || "")}</div>
-          <div class="sub">${esc(f.node || "")}</div>
-          ${eta ? `<div class="eta ${eta.over ? "over" : ""}">${eta.text}</div>` : ""}</div>`;
+          <div class="sub">${esc(f.node || "")}</div>${etaHtml(f.expiry)}</div>`;
       })
       .join("") + `</div></details>`;
   }
 
   page.innerHTML = html;
+}
+
+// Update countdown texts in place — never re-render whole tabs on tick.
+function tickEtas() {
+  document.querySelectorAll("[data-exp]").forEach((el) => {
+    const c = countdown(el.dataset.exp);
+    if (!c) return;
+    const pkey = el.dataset.prefix;
+    el.textContent = pkey ? t(pkey, { t: c.text }) : c.text;
+    el.classList.toggle("over", c.over);
+  });
+  renderBaroBanner();
 }
 
 // ---------- settings ----------
@@ -543,9 +618,9 @@ function wireSettings() {
   const dirEl = $("#set-cache-dir");
   const keyEl = $("#set-key");
   const ivEl = $("#set-iv");
-  if (dirEl) dirEl.value = s.cachePath || "";
-  if (keyEl) keyEl.value = s.keyHex || "";
-  if (ivEl) ivEl.value = s.ivHex || "";
+  dirEl.value = s.cachePath || "";
+  keyEl.value = s.keyHex || "";
+  ivEl.value = s.ivHex || "";
   $("#set-save").addEventListener("click", async () => {
     saveSettings({
       cachePath: dirEl.value.trim(),
@@ -560,9 +635,18 @@ function wireSettings() {
     dirEl.value = ""; keyEl.value = ""; ivEl.value = "";
     loadState().then(renderAll);
   });
+  $("#lang-ru").addEventListener("click", () => setLang("ru"));
+  $("#lang-en").addEventListener("click", () => setLang("en"));
 }
 
 // ---------- i18n application ----------
+
+function setLang(lang) {
+  state.lang = lang;
+  localStorage.setItem(LANG_KEY, lang);
+  applyI18n();
+  renderAll();
+}
 
 function applyI18n() {
   document.documentElement.lang = state.lang;
@@ -572,7 +656,8 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPh);
   });
-  $("#lang-toggle").textContent = state.lang === "ru" ? "EN" : "RU";
+  $("#lang-ru").classList.toggle("ghost", state.lang !== "ru");
+  $("#lang-en").classList.toggle("ghost", state.lang !== "en");
   updatePrimeToggleLabel();
 }
 
@@ -600,6 +685,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     btn.classList.add("active");
     state.tab = btn.dataset.tab;
+    state.cat = "all"; // reset category filter on tab switch
     $(`#tab-${state.tab}`).classList.add("active");
     renderAll();
   });
@@ -613,13 +699,6 @@ $("#toggle-prime").addEventListener("click", () => {
 
 $("#search").addEventListener("input", (e) => {
   state.query = e.target.value;
-  renderAll();
-});
-
-$("#lang-toggle").addEventListener("click", () => {
-  state.lang = state.lang === "ru" ? "en" : "ru";
-  localStorage.setItem(LANG_KEY, state.lang);
-  applyI18n();
   renderAll();
 });
 
@@ -643,9 +722,8 @@ listen("cache-changed", () => {
   await loadState();
   renderAll();
   loadWorldstate();
-  setInterval(() => {
-    if (state.tab === "timers" && state.worldstate) renderTimers();
-    renderBaroBanner();
-  }, 1000);
+  // Only update countdown texts in place; never re-render tabs here,
+  // so <details> (fissures, sections) keep their open/closed state.
+  setInterval(tickEtas, 1000);
   setInterval(() => loadWorldstate(true), 5 * 60 * 1000);
 })();

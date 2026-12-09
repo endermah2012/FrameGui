@@ -20,7 +20,7 @@
       <button class="tab" data-tab="settings" data-i18n="tab_settings">Настройки</button>
     </nav>
     <div class="actions">
-      <button id="lang-toggle" class="lang" title="Switch language">EN</button>
+      <span id="status" class="status"></span>
       <button id="refresh" class="refresh" data-i18n="refresh" title="Перечитать кэш (F5)">⟳ Обновить</button>
     </div>
   </header>
@@ -33,7 +33,6 @@
     <div id="counter" class="counter"></div>
   </div>
 
-  <div id="status" class="status">Загрузка…</div>
   <div id="baro-banner" class="baro-banner hidden"></div>
 
   <main id="content">
@@ -43,6 +42,12 @@
     <section id="tab-timers" class="tab-panel"></section>
     <section id="tab-settings" class="tab-panel">
       <div class="settings-card">
+        <h2 data-i18n="set_lang_title">Язык интерфейса</h2>
+        <div class="btn-row">
+          <button id="lang-ru" class="btn" data-i18n="lang_ru">Русский</button>
+          <button id="lang-en" class="btn" data-i18n="lang_en">English</button>
+        </div>
+
         <h2 data-i18n="set_cache_title">Путь к кэшу AlecaFrame</h2>
         <label class="field">
           <span data-i18n="set_cache_path">Папка с lastData.dat</span>
