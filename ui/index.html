@@ -7,40 +7,77 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">Frame<span>Gui</span></div>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <h1>FrameGui</h1>
+    </div>
     <nav class="tabs">
-      <button class="tab active" data-tab="inventory">Инвентарь</button>
-      <button class="tab" data-tab="loadout">Экипировка</button>
-      <button class="tab" data-tab="assembly">Собираемое</button>
-      <button class="tab" data-tab="timers">Таймеры</button>
-      <button class="tab" data-tab="settings">Настройки</button>
+      <button class="tab active" data-tab="inventory" data-i18n="tab_inventory">Инвентарь</button>
+      <button class="tab" data-tab="loadout" data-i18n="tab_loadout">Экипировка</button>
+      <button class="tab" data-tab="assembly" data-i18n="tab_assembly">Собираемое</button>
+      <button class="tab" data-tab="timers" data-i18n="tab_timers">Таймеры</button>
+      <button class="tab" data-tab="settings" data-i18n="tab_settings">Настройки</button>
     </nav>
-    <div class="header-right">
-      <span id="status" class="status"></span>
-      <button id="refresh" class="btn" title="Перечитать кэш">⟳ Обновить</button>
+    <div class="actions">
+      <button id="lang-toggle" class="lang" title="Switch language">EN</button>
+      <button id="refresh" class="refresh" data-i18n="refresh" title="Перечитать кэш (F5)">⟳ Обновить</button>
     </div>
   </header>
 
   <div class="toolbar">
-    <input id="search" type="search" placeholder="Поиск предмета…" autocomplete="off" />
-    <div class="toggle" id="prime-toggle" hidden>
-      <button class="seg active" data-prime="all">Все</button>
-      <button class="seg" data-prime="prime">Только Prime</button>
-      <button class="seg" data-prime="nonprime">Без Prime</button>
+    <input id="search" type="search" autocomplete="off" data-i18n-ph="search_ph" placeholder="Поиск…" />
+    <div class="toggles">
+      <button id="toggle-prime" class="toggle" data-i18n="prime_all">Все</button>
     </div>
-    <span id="counter" class="counter"></span>
+    <div id="counter" class="counter"></div>
   </div>
 
-  <main>
-    <section id="tab-inventory" class="tabpage active"></section>
-    <section id="tab-loadout" class="tabpage"></section>
-    <section id="tab-assembly" class="tabpage"></section>
-    <section id="tab-timers" class="tabpage"></section>
-    <section id="tab-settings" class="tabpage"></section>
+  <div id="status" class="status">Загрузка…</div>
+  <div id="baro-banner" class="baro-banner hidden"></div>
+
+  <main id="content">
+    <section id="tab-inventory" class="tab-panel active"></section>
+    <section id="tab-loadout" class="tab-panel"></section>
+    <section id="tab-assembly" class="tab-panel"></section>
+    <section id="tab-timers" class="tab-panel"></section>
+    <section id="tab-settings" class="tab-panel">
+      <div class="settings-card">
+        <h2 data-i18n="set_cache_title">Путь к кэшу AlecaFrame</h2>
+        <label class="field">
+          <span data-i18n="set_cache_path">Папка с lastData.dat</span>
+          <input id="set-cache-dir" type="text" placeholder="C:\Users\...\AppData\Local\AlecaFrame" />
+        </label>
+        <p class="hint" data-i18n="set_cache_hint">Оставь пустым для автоопределения. Сейчас читается: <b id="set-cache-now">—</b></p>
+
+        <h2 data-i18n="set_keys_title">Ключ и IV (обычно не нужны)</h2>
+        <label class="field">
+          <span>AES key (hex)</span>
+          <input id="set-key" type="text" placeholder="4c454f2d414c454309454f2d414c4543" />
+        </label>
+        <label class="field">
+          <span>AES IV (hex)</span>
+          <input id="set-iv" type="text" placeholder="313246474233362d4c45332d713d2f00" />
+        </label>
+        <div class="btn-row">
+          <button id="set-save" class="btn" data-i18n="set_save">Сохранить</button>
+          <button id="set-reset" class="btn ghost" data-i18n="set_reset">Сбросить</button>
+        </div>
+
+        <h2 data-i18n="set_market_title">Warframe Market</h2>
+        <p class="hint" data-i18n="set_market_hint">Интеграция с ценами появится в одном из следующих обновлений. Токен будет храниться в Credential Manager Windows, а не в файле.</p>
+
+        <h2 data-i18n="set_about_title">О приложении</h2>
+        <p class="hint" data-i18n="set_about_hint">FrameGui читает локальный кэш AlecaFrame (только чтение) и данные таймеров с warframestat.us. К game-процессу не обращается.</p>
+      </div>
+    </section>
   </main>
 
-  <div id="error" class="error" hidden></div>
+  <footer class="statusbar">
+    <span id="cache-info">—</span>
+    <span id="counts"></span>
+  </footer>
+
   <script src="app.js"></script>
 </body>
 </html>

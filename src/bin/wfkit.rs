@@ -162,20 +162,45 @@ fn print_assembly(root: &serde_json::Map<String, serde_json::Value>, out: &mut S
     let report = assembly::analyze(root);
     let mut shown = 0usize;
     for s in &report.sets {
-        if s.parts.is_empty() && !s.blueprint {
+        // Only sets with something to talk about.
+        let any = s.owned
+            || s.can_build
+            || s.parts.iter().any(|p| p.state != assembly::PartState::Missing);
+        if !any {
             continue;
         }
-        let status = if s.assembled { "assembled" } else if s.blueprint { "blueprint" } else { "parts" };
-        let _ = writeln!(out, "[{}] {} ({status})", kind_label(&s.kind), s.name,);
-        for p in &s.parts {
-            let _ = writeln!(out, "    + {} x{}", p.label, p.count);
+        let mut badges = Vec::new();
+        if s.owned {
+            badges.push("owned");
         }
-        if !s.missing.is_empty() {
-            let _ = writeln!(out, "    - missing: {}", s.missing.join(", "));
+        if s.can_build {
+            badges.push("can build");
+        }
+        if s.prime {
+            badges.push("prime");
+        }
+        let badge = if badges.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", badges.join(", "))
+        };
+        let _ = writeln!(out, "[{}] {}{}", kind_label(&s.kind), s.name, badge);
+        for p in &s.parts {
+            let mark = match p.state {
+                assembly::PartState::Owned => "x",
+                assembly::PartState::Blueprint => "b",
+                assembly::PartState::Missing => " ",
+            };
+            let count = if p.state == assembly::PartState::Owned {
+                format!(" x{}", p.count)
+            } else {
+                String::new()
+            };
+            let _ = writeln!(out, "    [{mark}] {}{count}", p.token);
         }
         shown += 1;
     }
-    let _ = writeln!(out, "\n{shown} set(s) with owned parts or blueprints");
+    let _ = writeln!(out, "\n{shown} set(s) with owned parts, blueprints or finished items");
 }
 
 fn kind_label(k: &assembly::SetKind) -> &'static str {

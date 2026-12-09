@@ -33,16 +33,16 @@ impl ObjectId {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnedItem {
-    #[serde(rename = "ItemId", default)]
+    #[serde(rename = "itemId", alias = "ItemId", default)]
     pub item_id: Option<ObjectId>,
     /// Full asset path, e.g. `/Lotus/Powersuits/Frost/FrostPrime`.
-    #[serde(rename = "ItemType", default)]
+    #[serde(rename = "itemType", alias = "ItemType", default)]
     pub item_type: Option<String>,
-    #[serde(rename = "XP", default)]
+    #[serde(rename = "xp", alias = "XP", default)]
     pub xp: Option<u64>,
-    #[serde(rename = "UpgradeVer", default)]
+    #[serde(rename = "upgradeVer", alias = "UpgradeVer", default)]
     pub upgrade_ver: Option<u64>,
-    #[serde(rename = "InfestationDate", default)]
+    #[serde(rename = "infestation", alias = "InfestationDate", default)]
     pub infestation: Option<Value>,
 }
 
@@ -50,9 +50,9 @@ pub struct OwnedItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Stack {
-    #[serde(rename = "ItemType")]
+    #[serde(rename = "itemType", alias = "ItemType")]
     pub item_type: String,
-    #[serde(rename = "ItemCount", default)]
+    #[serde(rename = "itemCount", alias = "ItemCount", default)]
     pub item_count: u64,
 }
 
@@ -60,9 +60,9 @@ pub struct Stack {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Quest {
-    #[serde(rename = "ItemType")]
+    #[serde(rename = "itemType", alias = "ItemType")]
     pub item_type: String,
-    #[serde(rename = "Completed", default)]
+    #[serde(rename = "completed", alias = "Completed", default)]
     pub completed: bool,
     #[serde(default)]
     pub unlock: bool,
