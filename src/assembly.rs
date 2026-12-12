@@ -123,6 +123,9 @@ pub struct PartSlot {
     pub state: PartState,
     /// Owned copy count (0 when the slot is not `Owned`).
     pub count: i64,
+    /// How many copies the recipe asks for — dual wield sets need two of the
+    /// same part (e.g. two handles for Dual Kamas). Default 1.
+    pub need: i64,
     /// Real game `ItemType` behind this slot, when known — lets the UI show
     /// localized names and icons for the concrete part.
     pub item_type: Option<String>,
@@ -288,10 +291,18 @@ pub fn classify(item_type: &str) -> Option<Classified> {
         return None;
     }
 
+    // Crafted components without a physical token (Equinox's day/night forms,
+    // …) are still real slots of the set — keep them under their own token.
+    let slot = match removed.last() {
+        Some(tok) => Some(tok.to_string()),
+        None if is_part && !blueprint => Some(base_seg.to_string()),
+        None => None,
+    };
+
     Some(Classified {
         stem,
         prime,
-        slot: removed.last().map(|s| s.to_string()),
+        slot,
         blueprint,
     })
 }
@@ -562,6 +573,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
                 PartSlot {
                     token: tok.clone(),
                     state,
+                    need: 1,
                     count,
                     item_type,
                 }

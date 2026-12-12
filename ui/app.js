@@ -742,11 +742,14 @@ function renderAssembly() {
     if (!sets.length) continue;
     // Mastered items first (owned ones beat historical ones), then missing
     // craftable, and non-craftable drops last of all.
-    const ownedParts = (s) => (s.parts || []).filter((p) => p.state === "owned").length;
+    // A slot counts as done only when the recipe need is met — dual wield
+    // sets ask for two copies of the same part.
+    const partOk = (p) => p.state === "owned" && (p.need || 1) <= (p.count || 0);
+    const ownedParts = (s) => (s.parts || []).filter(partOk).length;
     const rank = (s) =>
       s.owned ? (s.xp != null && s.xp > 0 ? 0 : 1)
-      : s.masteredXp != null ? 2
-      : s.craftable === false ? 4
+      : s.masteredXp != null ? (s.craftable === false ? 4 : 2)
+      : s.craftable === false ? 5
       : 3;
     sets.sort((a, b) =>
       rank(a) - rank(b) ||
@@ -786,15 +789,26 @@ function renderAssembly() {
         ].join("");
         const parts = s.parts
           .map((p) => {
-            const count = p.state === "owned" && p.count > 1 ? `<span class="qty">×${fmt(p.count)}</span>` : "";
-            const mark = p.state === "owned" ? "✓" : p.state === "blueprint" ? "◻" : "·";
-            const label = p.itemType ? nameFor(p.itemType) : partLabel(p.token);
-            return `<li class="${stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${iconHtml(p.itemType) || genericPartIcon(s, p)}<span class="txt">${esc(label)}</span>${count}</li>`;
+            const ok = partOk(p);
+            const need = p.need || 1;
+            const count = need > 1
+              ? `<span class="qty">×${need}</span>`
+              : ok && p.count > 1 ? `<span class="qty">×${fmt(p.count)}</span>` : "";
+            const mark = ok ? "✓" : p.state === "owned" ? "◐" : p.state === "blueprint" ? "◻" : "·";
+            let label = p.itemType ? nameFor(p.itemType) : partLabel(p.token);
+            if (/blueprint$/i.test(label)) label = partLabel("Blueprint");
+            return `<li class="${ok ? "p-owned" : p.state === "owned" ? "p-bp" : stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${iconHtml(p.itemType) || genericPartIcon(s, p)}<span class="txt">${esc(label)}</span>${count}</li>`;
           })
           .join("");
         const res = (s.resources || []).length
           ? `<div class="res"><div class="res-t">${esc(t("res_title"))}</div><ul class="parts">${s.resources
-              .map((r) => `<li title="${esc(r.itemType)}">${picHtml(r.pic)}<span class="txt">${esc(state.lang === "ru" && r.nameRu ? r.nameRu : (r.name || r.itemType))}</span><span class="qty">×${fmt(r.count)}</span></li>`)
+              .map((r) => {
+                let rl = state.lang === "ru" && r.nameRu ? r.nameRu : (r.name || r.itemType);
+                if (/blueprint$/i.test(rl) || /blueprint$/i.test(r.itemType || "")) {
+                  rl = partLabel("Blueprint");
+                }
+                return `<li title="${esc(r.itemType)}">${picHtml(r.pic)}<span class="txt">${esc(rl)}</span><span class="qty">×${fmt(r.count)}</span></li>`;
+              })
               .join("")}</ul></div>`
           : "";
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
