@@ -25,8 +25,34 @@ pub struct GameState {
 
 /// Enrich every set with its localized name and icon from the game data
 /// that AlecaFrame already keeps on disk (lang.json / basic.json).
-pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
+pub fn enrich_sets(asm: &mut assembly::AssemblyReport, xp_history: &std::collections::HashMap<String, u64>) {
     for s in &mut asm.sets {
+        // Historical mastery: items the player built and levelled in the past
+        // but no longer owns still show up via XPInfo.
+        if s.mastered_xp.is_none() && !s.owned {
+            let u = s
+                .owned_item_type
+                .clone()
+                .or_else(|| itemdb::unique_for_stem_pub(&s.stem, s.prime).map(String::from));
+            if let Some(u) = u {
+                if let Some(xp) = xp_history.get(&u) {
+                    s.mastered_xp = Some(*xp);
+                }
+            }
+        }
+        for r in &mut s.resources {
+            if let Some(m) = itemdb::meta_by_unique(&r.item_type) {
+                if r.name.is_none() {
+                    r.name = m.name;
+                }
+                if r.name_ru.is_none() {
+                    r.name_ru = m.ru;
+                }
+                if r.pic.is_none() {
+                    r.pic = m.pic;
+                }
+            }
+        }
         if let Some(m) = itemdb::set_meta_for(&s.stem, s.prime) {
             if s.name_ru.is_none() {
                 s.name_ru = m.ru;
@@ -121,6 +147,7 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
 /// in the list — the wishlist tracks everything, craftable or not.)
 const EXCLUDED_FRAMES: &[&str] = &[
     "Excalibur Prime",
+    "Voidrig",
     "Helminth",
     "Bonewidow",
     "Follie",
@@ -129,6 +156,51 @@ const EXCLUDED_FRAMES: &[&str] = &[
     "Uriel",
     "Sirius & Orion",
 ];
+
+/// Internal codename sets (raw cache paths) whose real-name twin also exists
+/// in the catalog — the internal card is dropped when the real one is there.
+const INTERNAL_TO_REAL: &[(&str, &str)] = &[
+    ("ranger", "Ivara"),
+    ("necro", "Nekros"),
+    ("duelistpistols", "Aksondol"),
+    ("supportarchwing", "Amesha"),
+    ("tnquadsnipperrifle", "Perigale"),
+    ("mortiforshieldandsword", "Tak & Lug"),
+    ("lassilencedpistol", "Vesper 77"),
+    ("crpgunblade", "Stropha"),
+    ("inftransformclaws", "Keratinos"),
+    ("inftransformclawsweapon", "Keratinos"),
+    ("daxduviriasymmetricallongbow", "Cinta"),
+];
+
+/// Drop duplicate cards: internal codenames with a real twin, and exact
+/// name+prime duplicates (owned copy wins).
+pub fn dedupe_sets(asm: &mut assembly::AssemblyReport) {
+    let names: std::collections::HashSet<String> =
+        asm.sets.iter().map(|s| norm_key(&s.name)).collect();
+    asm.sets.retain(|s| {
+        match INTERNAL_TO_REAL.iter().find(|(i, _)| *i == norm_key(&s.name).as_str()) {
+            Some((_, real)) => !names.contains(&norm_key(real)),
+            None => true,
+        }
+    });
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for s in &asm.sets {
+        if s.owned {
+            taken.insert(format!("{}|{}", norm_key(&s.name), s.prime));
+        }
+    }
+    let mut out: Vec<assembly::AssemblySet> = Vec::new();
+    for s in std::mem::take(&mut asm.sets) {
+        let k = format!("{}|{}", norm_key(&s.name), s.prime);
+        if taken.contains(&k) {
+            continue;
+        }
+        taken.insert(k);
+        out.push(s);
+    }
+    asm.sets = out;
+}
 
 pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
     use assembly::{PartSlot, PartState, SetKind};
@@ -172,40 +244,62 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         // components contain no real physical part (legacy/preorder frames,
         // Equinox's metamorph bits, mechanic pseudo-frames…) is not a
         // buildable set and is skipped entirely.
-        let mut parts: Vec<PartSlot> = Vec::new();
-        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        let mut has_physical = false;
-        for comp in &e.components {
-            let Some(c) = assembly::classify(comp) else { continue };
-            let token = match &c.slot {
-                Some(tok) => { has_physical = true; tok.clone() }
-                None if c.blueprint => "Blueprint".to_string(),
-                None => continue,
-            };
-            if !seen.insert(token.clone()) {
-                continue;
-            }
-            parts.push(PartSlot {
-                token,
-                state: PartState::Missing,
-                count: 0,
-                item_type: Some(comp.clone()),
-            });
-        }
-        // Craftability: an entry with any component (blueprint, resource or
-        // physical part) is craftable — since 2020 most weapons are built
-        // from blueprints + resources, not weapon parts. Only true drops /
-        // shop / quest rewards stay uncraftable.
         let n = e.name.to_lowercase();
         let drop = n.contains("kuva ")
             || n.contains(" tenet ")
             || n.contains(" coda ")
             || n.starts_with("mk1")
             || n.ends_with(" umbra");
+        let mut parts: Vec<PartSlot> = Vec::new();
+        let mut resources: Vec<assembly::ResourceReq> = Vec::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut seen_res: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut has_physical = false;
+        for (comp, count) in &e.components {
+            match assembly::classify(comp) {
+                Some(c) => {
+                    let token = match &c.slot {
+                        Some(tok) => { has_physical = true; tok.clone() }
+                        None if c.blueprint => "Blueprint".to_string(),
+                        None => continue,
+                    };
+                    if !seen.insert(token.clone()) {
+                        continue;
+                    }
+                    parts.push(PartSlot {
+                        token,
+                        state: PartState::Missing,
+                        count: 0,
+                        item_type: Some(comp.clone()),
+                    });
+                }
+                // Blueprint + resources crafting: raw materials with amounts.
+                None => {
+                    let l = comp.to_lowercase();
+                    if l.contains("/recipes/") || !seen_res.insert(comp.clone()) {
+                        continue;
+                    }
+                    resources.push(assembly::ResourceReq {
+                        item_type: comp.clone(),
+                        name: None,
+                        name_ru: None,
+                        pic: None,
+                        count: *count,
+                    });
+                }
+            }
+        }
+        // True drops / shop / quest rewards have no obtainable blueprint at
+        // all — their cards stay empty.
+        if drop {
+            parts.clear();
+            resources.clear();
+        }
+        // Craftability: an entry with any component (blueprint, resource or
+        // physical part) is craftable — since 2020 most weapons are built
+        // from blueprints + resources, not weapon parts. Only true drops /
+        // shop / quest rewards stay uncraftable.
         let mut craftable = !drop && !e.components.is_empty();
-        // Warframes without physical components (Equinox's metamorph bits)
-        // fall back to the canonical five-slot template so they still look
-        // like a warframe card.
         if !has_physical && kind == SetKind::Warframe {
             parts = assembly::WARFRAME_SLOTS
                 .iter()
@@ -233,6 +327,8 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             can_build: false,
             weapon_class,
             craftable,
+            resources,
+            mastered_xp: None,
             parts,
         });
     }
@@ -259,6 +355,8 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             can_build: false,
             weapon_class: None,
             craftable: true,
+            resources: Vec::new(),
+            mastered_xp: None,
             parts: Vec::<PartSlot>::new(),
         });
     }
@@ -339,6 +437,8 @@ pub fn add_owned_only_sets(asm: &mut assembly::AssemblyReport, inv: &model::Inve
             can_build: false,
             weapon_class: class.map(str::to_string),
             craftable: false,
+            resources: Vec::new(),
+            mastered_xp: None,
             parts: Vec::<PartSlot>::new(),
         });
         covered.insert(ty.to_lowercase());
@@ -423,9 +523,10 @@ pub fn load_state(cache_path: Option<&str>, key_hex: &str, iv_hex: &str) -> Resu
     let inventory = Inventory::from_root(&loaded.root).ok_or("cache root is not a JSON object")?;
     let mut asm = assembly::analyze(root_obj);
     add_missing_sets(&mut asm);
-    enrich_sets(&mut asm);
+    enrich_sets(&mut asm, &inventory.xp_history);
     mark_alias_owned(&mut asm, &inventory);
     add_owned_only_sets(&mut asm, &inventory);
+    dedupe_sets(&mut asm);
     Ok(GameState {
         inventory,
         assembly: asm,

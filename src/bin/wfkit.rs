@@ -189,7 +189,7 @@ fn print_structure(value: &serde_json::Value, out: &mut String) {
 
 fn print_assembly(root: &serde_json::Map<String, serde_json::Value>, out: &mut String) {
     let mut report = assembly::analyze(root);
-    framegui_lib::enrich_sets(&mut report);
+    framegui_lib::enrich_sets(&mut report, &std::collections::HashMap::new());
     let mut shown = 0usize;
     for s in &report.sets {
         // Only sets with something to talk about.

@@ -1,0 +1,686 @@
+{
+ "ExportCustoms_de.json": {
+  "hash": "hA8W0I7vhCrNXLfFAvRRyw"
+ },
+ "ExportDrones_de.json": {
+  "hash": "-Ko-xxuprAbdfUHh1sY97g"
+ },
+ "ExportFlavour_de.json": {
+  "hash": "1gUS1-WB8FDfiyBNIupguQ"
+ },
+ "ExportFusionBundles_de.json": {
+  "hash": "WevH2yAoIcNOpVsEu2YFqg"
+ },
+ "ExportGear_de.json": {
+  "hash": "oYZzPlvIkrnTcfPeL1y89w"
+ },
+ "ExportKeys_de.json": {
+  "hash": "3xyFp5IaBL3VHLiLcFMZDQ"
+ },
+ "ExportRecipes_de.json": {
+  "hash": "oac+LCAtIyqDxZF8Qe1ZZA"
+ },
+ "ExportRegions_de.json": {
+  "hash": "oYeFRU8iNOrY7-OuQy1h3w"
+ },
+ "ExportRelicArcane_de.json": {
+  "hash": "SRmugunyApu-FuUh9m0M9w"
+ },
+ "ExportResources_de.json": {
+  "hash": "QV01IHkkGIQOgNSnbt6F2w"
+ },
+ "ExportSentinels_de.json": {
+  "hash": "oLKeqvNiY1EZxgPscedN3A"
+ },
+ "ExportSortieRewards_de.json": {
+  "hash": "PCgUOuub-0bk6w-qeciUow"
+ },
+ "ExportUpgrades_de.json": {
+  "hash": "xHF3iz4bgu9NarROzsQqzw"
+ },
+ "ExportWarframes_de.json": {
+  "hash": "Mx279ZuwjsCjJVK-kZGGTQ"
+ },
+ "ExportWeapons_de.json": {
+  "hash": "IbdH5GDfGK+YfC8waTy+ng"
+ },
+ "ExportCustoms_fr.json": {
+  "hash": "KqDadVOw3BFCX32b6q-K7w"
+ },
+ "ExportDrones_fr.json": {
+  "hash": "ACtEKtBu-fBU6M0QG3amLw"
+ },
+ "ExportFlavour_fr.json": {
+  "hash": "UeUJYaF0sMgz6bKX+oVCmQ"
+ },
+ "ExportFusionBundles_fr.json": {
+  "hash": "peF86QhZrHOrNXRVUxHv-A"
+ },
+ "ExportGear_fr.json": {
+  "hash": "k0geIuGPX4vnAp+Zu-Bjpw"
+ },
+ "ExportKeys_fr.json": {
+  "hash": "iRsjxiZBEXEAog2Rx4JHqA"
+ },
+ "ExportRecipes_fr.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_fr.json": {
+  "hash": "XqK6k9yxSt86MDvPoLJhOg"
+ },
+ "ExportRelicArcane_fr.json": {
+  "hash": "PgPm-RqAwfI-P6y0xrUKPg"
+ },
+ "ExportResources_fr.json": {
+  "hash": "-XoYtx65APoJRNJCr2CfTg"
+ },
+ "ExportSentinels_fr.json": {
+  "hash": "R8n1EuoBjfGkqRT0XWBBlw"
+ },
+ "ExportSortieRewards_fr.json": {
+  "hash": "7ZdugUK3Y6AUJz3chJcuYw"
+ },
+ "ExportUpgrades_fr.json": {
+  "hash": "iFUZl0KO-Pvnp6fxE58VqA"
+ },
+ "ExportWarframes_fr.json": {
+  "hash": "hwsdLa5l5vfxNrc2C6sA5Q"
+ },
+ "ExportWeapons_fr.json": {
+  "hash": "13PO1R9U7IIDTlQK0l8mtQ"
+ },
+ "ExportCustoms_it.json": {
+  "hash": "cKCSKfwLk+o5Y19nMX3jfQ"
+ },
+ "ExportDrones_it.json": {
+  "hash": "sZ2ubKL2joxg6pf8rWRHCA"
+ },
+ "ExportFlavour_it.json": {
+  "hash": "PMW6CNntNKYgxNhrk6z1OQ"
+ },
+ "ExportFusionBundles_it.json": {
+  "hash": "pLeP-3gpi+NGSrztjqRFRQ"
+ },
+ "ExportGear_it.json": {
+  "hash": "macmrlHEXHcT+GfpxwXNDw"
+ },
+ "ExportKeys_it.json": {
+  "hash": "2BEJeJ4Fv4syIjr62WfRQA"
+ },
+ "ExportRecipes_it.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_it.json": {
+  "hash": "6ZZiMBM-nnbIFWYXKAu2qw"
+ },
+ "ExportRelicArcane_it.json": {
+  "hash": "68aLHHtDsVAN-YorjLUWRw"
+ },
+ "ExportResources_it.json": {
+  "hash": "P0Q0AAbGMG4FpWyqvL6npw"
+ },
+ "ExportSentinels_it.json": {
+  "hash": "ig0xifZOAmLP3fcBOYMLiw"
+ },
+ "ExportSortieRewards_it.json": {
+  "hash": "NNVCjbeCP4dFSxn8JhxOvw"
+ },
+ "ExportUpgrades_it.json": {
+  "hash": "JiRVPiGBtvo752Jf5ZI8UA"
+ },
+ "ExportWarframes_it.json": {
+  "hash": "KU4GdwrfN7KJJF2+OCbAVw"
+ },
+ "ExportWeapons_it.json": {
+  "hash": "NdW9eeUOcdLeN+bLC3OsAA"
+ },
+ "ExportCustoms_ko.json": {
+  "hash": "KVTA5InIBcxVLd+JEECMEQ"
+ },
+ "ExportDrones_ko.json": {
+  "hash": "MKbtPGsaHPFUlB3aPW4zaQ"
+ },
+ "ExportFlavour_ko.json": {
+  "hash": "h7KuvfmqSCJWWF4ZLSn7Rg"
+ },
+ "ExportFusionBundles_ko.json": {
+  "hash": "AMVkMhGIM1zMPHkiytrYEw"
+ },
+ "ExportGear_ko.json": {
+  "hash": "MtgHAxlGsh5ZmIpPphyAGA"
+ },
+ "ExportKeys_ko.json": {
+  "hash": "8Xgp7E+EPM0hdBWabnjd7Q"
+ },
+ "ExportRecipes_ko.json": {
+  "hash": "oac+LCAtIyqDxZF8Qe1ZZA"
+ },
+ "ExportRegions_ko.json": {
+  "hash": "BjWxIUnc5MUhenH+xkIIKg"
+ },
+ "ExportRelicArcane_ko.json": {
+  "hash": "NilSKT8NinEho4UjVVF-+w"
+ },
+ "ExportResources_ko.json": {
+  "hash": "OF8dEAEOIBmxNbCH2JNZGw"
+ },
+ "ExportSentinels_ko.json": {
+  "hash": "dt+3G4-R-cf2hAOlCde9VA"
+ },
+ "ExportSortieRewards_ko.json": {
+  "hash": "6ifdaBuPM-RXayrwGE8tLw"
+ },
+ "ExportUpgrades_ko.json": {
+  "hash": "SIMaV9EsyAqAVC4MOYZ4IQ"
+ },
+ "ExportWarframes_ko.json": {
+  "hash": "QFVtxgRBSL8gQEdykt4m6A"
+ },
+ "ExportWeapons_ko.json": {
+  "hash": "lNTzZK0F9pcVsD-nhD7r5A"
+ },
+ "ExportCustoms_es.json": {
+  "hash": "vJdR83ory+R3Wk+y-21daQ"
+ },
+ "ExportDrones_es.json": {
+  "hash": "OXVMB5wkwM0puMjdl0KGdg"
+ },
+ "ExportFlavour_es.json": {
+  "hash": "HpfJVZ5CFCNOJdSCgLvuBg"
+ },
+ "ExportFusionBundles_es.json": {
+  "hash": "FyF15HJOm7hlY7huWJTW0g"
+ },
+ "ExportGear_es.json": {
+  "hash": "2hg2aZ4q9IeSXAXkekTgeA"
+ },
+ "ExportKeys_es.json": {
+  "hash": "1ycFCnYB0hownGaOtR71kg"
+ },
+ "ExportRecipes_es.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_es.json": {
+  "hash": "ZCKHE5RHjiD0ktjq2v1pSA"
+ },
+ "ExportRelicArcane_es.json": {
+  "hash": "bngd7RcbAPbtx6xd7PHb+g"
+ },
+ "ExportResources_es.json": {
+  "hash": "G9Ei6WfjRHJQZwo5wqX6KA"
+ },
+ "ExportSentinels_es.json": {
+  "hash": "qGezG0Lij-H77jXLXBXvkQ"
+ },
+ "ExportSortieRewards_es.json": {
+  "hash": "tEqkm68DV86iPRZiOpaPuw"
+ },
+ "ExportUpgrades_es.json": {
+  "hash": "9nEdAdw2b0ylq727L2LvrQ"
+ },
+ "ExportWarframes_es.json": {
+  "hash": "HjQ1wU4p3JWSnyOAuA3J3A"
+ },
+ "ExportWeapons_es.json": {
+  "hash": "v8GWzQ0sDGNIVvqUP2ZESg"
+ },
+ "ExportCustoms_zh.json": {
+  "hash": "GCYCClL4STq0L9IIcjGwjA"
+ },
+ "ExportDrones_zh.json": {
+  "hash": "drdgnw2FAjdyNqF+sh2nBQ"
+ },
+ "ExportFlavour_zh.json": {
+  "hash": "z3We1Ysf19hwxDZuAb48nA"
+ },
+ "ExportFusionBundles_zh.json": {
+  "hash": "6zFK3IslPUqUex7U9GnMMw"
+ },
+ "ExportGear_zh.json": {
+  "hash": "wj6IFgoRo+7W6KM5mwb-7A"
+ },
+ "ExportKeys_zh.json": {
+  "hash": "1cgACb8svbDFPOswMHLcIw"
+ },
+ "ExportRecipes_zh.json": {
+  "hash": "oac+LCAtIyqDxZF8Qe1ZZA"
+ },
+ "ExportRegions_zh.json": {
+  "hash": "Ar5BH87G3NFxSCIYqDh3mg"
+ },
+ "ExportRelicArcane_zh.json": {
+  "hash": "0Imx0GquR9jkKE8sKxD6eQ"
+ },
+ "ExportResources_zh.json": {
+  "hash": "y2eqwAykBxMUpJheJ24y2A"
+ },
+ "ExportSentinels_zh.json": {
+  "hash": "9XVxUBzLu5VzVKtKO8rVFg"
+ },
+ "ExportSortieRewards_zh.json": {
+  "hash": "2qiPChHg5OTEylz4HqQh+g"
+ },
+ "ExportUpgrades_zh.json": {
+  "hash": "CqiQNw4khHYdzvXXNM2KZQ"
+ },
+ "ExportWarframes_zh.json": {
+  "hash": "JdkQ9kJydzj6ausbzkerbA"
+ },
+ "ExportWeapons_zh.json": {
+  "hash": "wP1CHqHEVtVjyrOCaT2yIQ"
+ },
+ "ExportCustoms_ru.json": {
+  "hash": "RrV3X8yoX0h53bAQ3fkYlg"
+ },
+ "ExportDrones_ru.json": {
+  "hash": "j80gbgNJWpZOlvaFVuEdQQ"
+ },
+ "ExportFlavour_ru.json": {
+  "hash": "kB5x01z4X38BrIn9KWeqqw"
+ },
+ "ExportFusionBundles_ru.json": {
+  "hash": "0WCoQj7evNtLSJTk8AAa3g"
+ },
+ "ExportGear_ru.json": {
+  "hash": "yPmMA9C4gNQbS61zuaauFw"
+ },
+ "ExportKeys_ru.json": {
+  "hash": "GhHJrzp-vn+pDFghzjrYPw"
+ },
+ "ExportRecipes_ru.json": {
+  "hash": "oac+LCAtIyqDxZF8Qe1ZZA"
+ },
+ "ExportRegions_ru.json": {
+  "hash": "qX5H9NpaU5S7ISMfMTcsUg"
+ },
+ "ExportRelicArcane_ru.json": {
+  "hash": "TZh5xKm4GoaGaOITwudtQA"
+ },
+ "ExportResources_ru.json": {
+  "hash": "5ytRMRItZwNiky1Nn4F3FQ"
+ },
+ "ExportSentinels_ru.json": {
+  "hash": "GeOakfEUq01mM0D9vW43qg"
+ },
+ "ExportSortieRewards_ru.json": {
+  "hash": "HI8Rg9t44wBYbOwFYPXoSg"
+ },
+ "ExportUpgrades_ru.json": {
+  "hash": "EFfvNLcL0ELsW88Fle8j+w"
+ },
+ "ExportWarframes_ru.json": {
+  "hash": "gWB+1GezkOFXkMao6VvOLg"
+ },
+ "ExportWeapons_ru.json": {
+  "hash": "-eZsNf-U8M1-mRwldfJK6A"
+ },
+ "ExportCustoms_ja.json": {
+  "hash": "nUHADL-zl3-J9YeluWY6EA"
+ },
+ "ExportDrones_ja.json": {
+  "hash": "TE8aELSmjnxa9kkx8nC+hA"
+ },
+ "ExportFlavour_ja.json": {
+  "hash": "wb2cGnBbf5tqe3EX71dHbQ"
+ },
+ "ExportFusionBundles_ja.json": {
+  "hash": "GtjUAEeETy9ruJB9nZXL1w"
+ },
+ "ExportGear_ja.json": {
+  "hash": "8mzB5lDmakw+zyomXweZEw"
+ },
+ "ExportKeys_ja.json": {
+  "hash": "TlNw9Kc-zynCuBJyjuVnDw"
+ },
+ "ExportRecipes_ja.json": {
+  "hash": "oac+LCAtIyqDxZF8Qe1ZZA"
+ },
+ "ExportRegions_ja.json": {
+  "hash": "5T475s3cQutjUxOUEbExtQ"
+ },
+ "ExportRelicArcane_ja.json": {
+  "hash": "P-Oc0bYrRXLnxYL3FDZWTw"
+ },
+ "ExportResources_ja.json": {
+  "hash": "ysUpt5BEJrM0z9sla0AbAA"
+ },
+ "ExportSentinels_ja.json": {
+  "hash": "c8B4VjxWy1ngsjm+G2-nTQ"
+ },
+ "ExportSortieRewards_ja.json": {
+  "hash": "pPt1G+28N3a92TuCDFs9qw"
+ },
+ "ExportUpgrades_ja.json": {
+  "hash": "Xs2SwxEBykyZXTx8wt-Lng"
+ },
+ "ExportWarframes_ja.json": {
+  "hash": "SS+GK5+gnuewoab-xbkw-w"
+ },
+ "ExportWeapons_ja.json": {
+  "hash": "YcZ6W2nVW0TlE5Flgt0tnw"
+ },
+ "ExportCustoms_pl.json": {
+  "hash": "iEluWnXUv6qAZCqf+2nrVA"
+ },
+ "ExportDrones_pl.json": {
+  "hash": "xq6ugw4iqbOrrqBu1oIGHw"
+ },
+ "ExportFlavour_pl.json": {
+  "hash": "KzSFhVKPOa1lTtBWZGDb1Q"
+ },
+ "ExportFusionBundles_pl.json": {
+  "hash": "74ThP9bzIX68Gm0KzvlpQw"
+ },
+ "ExportGear_pl.json": {
+  "hash": "8Zy5PQ2CX9PykydY9tsMqg"
+ },
+ "ExportKeys_pl.json": {
+  "hash": "6fwrOCxVeqsURInWGCHbZg"
+ },
+ "ExportRecipes_pl.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_pl.json": {
+  "hash": "8o7rZNkCKQ0rAqUPNNphlg"
+ },
+ "ExportRelicArcane_pl.json": {
+  "hash": "JjgsfQ6HDr6kzmUUkJ8elg"
+ },
+ "ExportResources_pl.json": {
+  "hash": "07NBFE3mzzQ00qfw3Po2Hg"
+ },
+ "ExportSentinels_pl.json": {
+  "hash": "b1NztKQvgWCSfQSSkWnEBw"
+ },
+ "ExportSortieRewards_pl.json": {
+  "hash": "3Iaj2GcaDry2OOH+DW9skw"
+ },
+ "ExportUpgrades_pl.json": {
+  "hash": "hNfwwybjF+9bAswlbzA6Zw"
+ },
+ "ExportWarframes_pl.json": {
+  "hash": "DZ6zf1Q0tVvW59NGBgHPiA"
+ },
+ "ExportWeapons_pl.json": {
+  "hash": "HWecMI2Tu231NcCjP8zHaA"
+ },
+ "ExportCustoms_pt.json": {
+  "hash": "NJS0-Yx3IC2NWaxyXBzjDA"
+ },
+ "ExportDrones_pt.json": {
+  "hash": "bBz+-fGiD8Q6BDpOMUX0CQ"
+ },
+ "ExportFlavour_pt.json": {
+  "hash": "7r6ACr-Gpc7hxmg6d7fvfg"
+ },
+ "ExportFusionBundles_pt.json": {
+  "hash": "L26MyIIgTK9TKRcdw+nCbg"
+ },
+ "ExportGear_pt.json": {
+  "hash": "NTldn+26LHvaFetek2h3bw"
+ },
+ "ExportKeys_pt.json": {
+  "hash": "fbaXwmYIc3pp0e7CbRYkmQ"
+ },
+ "ExportRecipes_pt.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_pt.json": {
+  "hash": "0A-qoYMOf2MBSXK+ezHlJg"
+ },
+ "ExportRelicArcane_pt.json": {
+  "hash": "XFQE6Nf9pqSWgf2c4sQBlg"
+ },
+ "ExportResources_pt.json": {
+  "hash": "qPeNoDqUMBg00BcZHFT2MQ"
+ },
+ "ExportSentinels_pt.json": {
+  "hash": "xaDSMeUUadA068FvycEeLw"
+ },
+ "ExportSortieRewards_pt.json": {
+  "hash": "w6yd3SW+CZwXWwg7fPMR5A"
+ },
+ "ExportUpgrades_pt.json": {
+  "hash": "uN9gZun986HnO3SsrWq6Jg"
+ },
+ "ExportWarframes_pt.json": {
+  "hash": "PGzxhJpQ4KaiMleRSSBXNg"
+ },
+ "ExportWeapons_pt.json": {
+  "hash": "sNPlUayPe1Re0ovuk9T7Sg"
+ },
+ "ExportCustoms_tc.json": {
+  "hash": "9IV7emOGys0lDQ80NALI5w"
+ },
+ "ExportDrones_tc.json": {
+  "hash": "2GSUXl8rRxVStzItnR7QiQ"
+ },
+ "ExportFlavour_tc.json": {
+  "hash": "RgTwwLL3J9D9jHwjj7U-6w"
+ },
+ "ExportFusionBundles_tc.json": {
+  "hash": "+Uvxrnee+pnOhu4tyFKA5g"
+ },
+ "ExportGear_tc.json": {
+  "hash": "LgBNrW7-2mceVHyLggS9SQ"
+ },
+ "ExportKeys_tc.json": {
+  "hash": "3+mowxmkiKQ++lX9mP8FLQ"
+ },
+ "ExportRecipes_tc.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_tc.json": {
+  "hash": "ja3jcjhBnhTqyYR4Ex9O8Q"
+ },
+ "ExportRelicArcane_tc.json": {
+  "hash": "6++EVISMbjce8SceAV7YNg"
+ },
+ "ExportResources_tc.json": {
+  "hash": "Mkyi4lfRohDe1ta2nDaTbA"
+ },
+ "ExportSentinels_tc.json": {
+  "hash": "swNN+kkJlMwWfFV44ggv2Q"
+ },
+ "ExportSortieRewards_tc.json": {
+  "hash": "fAtzw0aErL60F9+L3WW-WA"
+ },
+ "ExportUpgrades_tc.json": {
+  "hash": "xLbqAOYYZZ1LsoLxoBjZog"
+ },
+ "ExportWarframes_tc.json": {
+  "hash": "a-GBk4A-mwUseFdP+FzxTA"
+ },
+ "ExportWeapons_tc.json": {
+  "hash": "SzhmgdRKouz8C5poXJV+mg"
+ },
+ "ExportCustoms_th.json": {
+  "hash": "HHGrRYM87NcFWm0D0u6zEA"
+ },
+ "ExportDrones_th.json": {
+  "hash": "qBm3xoXP21KKJp0BCnaAyw"
+ },
+ "ExportFlavour_th.json": {
+  "hash": "1zusfBJ0Zl+DFxUpAHl7tQ"
+ },
+ "ExportFusionBundles_th.json": {
+  "hash": "oPIXVm4TIf+SNMMADf5PnQ"
+ },
+ "ExportGear_th.json": {
+  "hash": "UQpInyhAgpy-aoV4h42EZw"
+ },
+ "ExportKeys_th.json": {
+  "hash": "2E26wyu0ZBzuk8YYWy2ntg"
+ },
+ "ExportRecipes_th.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_th.json": {
+  "hash": "SvAB5KvStOoeZgUG4T630Q"
+ },
+ "ExportRelicArcane_th.json": {
+  "hash": "0iCHi+jIrU+E37yQP-txbg"
+ },
+ "ExportResources_th.json": {
+  "hash": "F-CRq-v1uGk+k1g7TmrfcQ"
+ },
+ "ExportSentinels_th.json": {
+  "hash": "4HTCYaIjenpWjEVew6kPJg"
+ },
+ "ExportSortieRewards_th.json": {
+  "hash": "7vyPzQf9SQzTNGdBKjn4nQ"
+ },
+ "ExportUpgrades_th.json": {
+  "hash": "aiOzM56N2+rG524Dcfqpbw"
+ },
+ "ExportWarframes_th.json": {
+  "hash": "O1qBkvhHByN26kG9GWGJzQ"
+ },
+ "ExportWeapons_th.json": {
+  "hash": "-7HjtFK+YbZfZdvtCEm1RA"
+ },
+ "ExportCustoms_tr.json": {
+  "hash": "hmG4IZnaYD4JxhJ7NgmnMA"
+ },
+ "ExportDrones_tr.json": {
+  "hash": "VL6xBgJyOCdOtoMQ3dqHZA"
+ },
+ "ExportFlavour_tr.json": {
+  "hash": "rN8QnRTPu5xQ4g2AoyBpsQ"
+ },
+ "ExportFusionBundles_tr.json": {
+  "hash": "FkkttfptLCpYAhwAce++yw"
+ },
+ "ExportGear_tr.json": {
+  "hash": "3cnvyQCr73Ydi1xY8m9jgA"
+ },
+ "ExportKeys_tr.json": {
+  "hash": "cPLIoZMdxBHUsVDUoIpiiQ"
+ },
+ "ExportRecipes_tr.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_tr.json": {
+  "hash": "C9N6twMTBOLeAHPrzulWpw"
+ },
+ "ExportRelicArcane_tr.json": {
+  "hash": "+XM8oukcTuisFRrDdCW1ZQ"
+ },
+ "ExportResources_tr.json": {
+  "hash": "WoIW9Cp4JmaP6BBAEc2IWQ"
+ },
+ "ExportSentinels_tr.json": {
+  "hash": "GBxtnGAum2OU0J2YQ4CVVw"
+ },
+ "ExportSortieRewards_tr.json": {
+  "hash": "2mJNdyRDWGQ3Y-yXw95fEQ"
+ },
+ "ExportUpgrades_tr.json": {
+  "hash": "jw+O3TwCzpOQm+2+pNnb0g"
+ },
+ "ExportWarframes_tr.json": {
+  "hash": "qs0YctatAeJsZ990nD9bqw"
+ },
+ "ExportWeapons_tr.json": {
+  "hash": "CBf5SnuuFfi3B7BEY85lbA"
+ },
+ "ExportCustoms_uk.json": {
+  "hash": "LOgHDwnngLP4v+FcIddqEQ"
+ },
+ "ExportDrones_uk.json": {
+  "hash": "y0eiBBuLDtmc9JggBeLq5w"
+ },
+ "ExportFlavour_uk.json": {
+  "hash": "F5f6+ho1x7KUKMvM-gJ9yw"
+ },
+ "ExportFusionBundles_uk.json": {
+  "hash": "JzzhdPKBgrM7Xw2L0Y839w"
+ },
+ "ExportGear_uk.json": {
+  "hash": "Pfhz0b4rXKa+YYuqJGJrCw"
+ },
+ "ExportKeys_uk.json": {
+  "hash": "yJCVpsOeMrzbyphBZpnFAA"
+ },
+ "ExportRecipes_uk.json": {
+  "hash": "IjkQrzzS88rNZeJpH6sHrQ"
+ },
+ "ExportRegions_uk.json": {
+  "hash": "bZvWyMV85eAKlDkeC6V34w"
+ },
+ "ExportRelicArcane_uk.json": {
+  "hash": "vI5MTtth7xNl+BkIO1nNTA"
+ },
+ "ExportResources_uk.json": {
+  "hash": "W6jfDq9uQ6icjpGUxM3qPw"
+ },
+ "ExportSentinels_uk.json": {
+  "hash": "aMotwZjyTSQIkSUQkmqXEg"
+ },
+ "ExportSortieRewards_uk.json": {
+  "hash": "edfvO7o8bTzCcdY2buSpCQ"
+ },
+ "ExportUpgrades_uk.json": {
+  "hash": "BuXbGGWYXi7MgT4OpW5KfQ"
+ },
+ "ExportWarframes_uk.json": {
+  "hash": "ssojoGJCU4JBKZMmzzWAYQ"
+ },
+ "ExportWeapons_uk.json": {
+  "hash": "N37aHH0EeSez-+XtHtC00g"
+ },
+ "ExportCustoms_en.json": {
+  "hash": "FtAAUKgb6W6tkcdqlAFUqA"
+ },
+ "ExportDrones_en.json": {
+  "hash": "-2N+QHfciQUZhljJlrdz-w"
+ },
+ "ExportFlavour_en.json": {
+  "hash": "R1M+MXp88DD2H7bICjbcBQ"
+ },
+ "ExportFusionBundles_en.json": {
+  "hash": "hUiYYnklWYlkgXXWeNhmng"
+ },
+ "ExportGear_en.json": {
+  "hash": "qpt7NDCXJLc-Km1+pY4-Ow"
+ },
+ "ExportKeys_en.json": {
+  "hash": "R7ERo2sfH9Q+oEbNG3cztg"
+ },
+ "ExportRecipes_en.json": {
+  "hash": "oac+LCAtIyqDxZF8Qe1ZZA"
+ },
+ "ExportRegions_en.json": {
+  "hash": "457BHCafc9wNaxtGHmvoOw"
+ },
+ "ExportRelicArcane_en.json": {
+  "hash": "BPSU5+RTY0mdOW9AmkGU5A"
+ },
+ "ExportResources_en.json": {
+  "hash": "AIngbzxhVpxhDwXhkSq6bA"
+ },
+ "ExportSentinels_en.json": {
+  "hash": "8iGr2T9MTskXt5zeKEVNmQ"
+ },
+ "ExportSortieRewards_en.json": {
+  "hash": "Bt+LyatkTjWOKpnU6GPeng"
+ },
+ "ExportUpgrades_en.json": {
+  "hash": "iIR9VcbRzLg4-0-6Yn7IrA"
+ },
+ "ExportWarframes_en.json": {
+  "hash": "AIDVHigS64IrZQVY2GdWfg"
+ },
+ "ExportWeapons_en.json": {
+  "hash": "Lp7tYn3OPr4R3amRyHcSaA"
+ },
+ "Manifest": {
+  "hash": "66d6af769c9107b0a935dc26c38bbe2e"
+ },
+ "DropChances": {
+  "hash": "826a8fdcc00bfdeac49b75c75b16a65d"
+ },
+ "Patchlogs": {
+  "hash": "89e72b853a5ab9904fe5a6753b9631a2"
+ }
+}
