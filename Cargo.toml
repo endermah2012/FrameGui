@@ -1,6 +1,6 @@
 [package]
 name = "framegui"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 description = "Open-source, ad-free Warframe inventory companion. Reads the local AlecaFrame cache; never touches game memory."
 license = "MIT"

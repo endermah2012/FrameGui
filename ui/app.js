@@ -68,9 +68,11 @@ const I18N = {
     grp_secondary: "Вторичное оружие",
     grp_melee: "Оружие ближнего боя",
     grp_weap_other: "Прочее оружие",
-    grp_archwing: "Оружие арчвингов",
+    grp_archwing: "Арчвинги",
+    grp_necromech: "Некромехи",
     badge_have: "Есть",
-    junk_spectres: "Спектры",
+    badge_nocraft: "Не крафтится",
+    junk_spectres: "Призыв спектров",
     junk_materials: "Самоцветы и руды (Деймос, Эйдолон)",
     junk_mechs: "Некравехи",
     junk_archwing: "Детали арчвингов",
@@ -161,9 +163,11 @@ const I18N = {
     grp_secondary: "Secondary Weapons",
     grp_melee: "Melee Weapons",
     grp_weap_other: "Other Weapons",
-    grp_archwing: "Archwing Weapons",
+    grp_archwing: "Archwing",
+    grp_necromech: "Necromechs",
     badge_have: "Owned",
-    junk_spectres: "Spectres",
+    badge_nocraft: "Not craftable",
+    junk_spectres: "Spectre Summons",
     junk_materials: "Gems & Ores (Deimos, Eidolon)",
     junk_mechs: "Necramechs",
     junk_archwing: "Archwing Parts",
@@ -674,7 +678,8 @@ function renderAssembly() {
     { key: "primary", label: t("grp_primary"), test: (s) => s.kind === "weapon" && s.weaponClass === "primary" },
     { key: "secondary", label: t("grp_secondary"), test: (s) => s.kind === "weapon" && s.weaponClass === "secondary" },
     { key: "melee", label: t("grp_melee"), test: (s) => s.kind === "weapon" && s.weaponClass === "melee" },
-    { key: "archwing", label: t("grp_archwing"), test: (s) => s.kind === "weapon" && s.weaponClass === "archwing" },
+    { key: "archwing", label: t("grp_archwing"), test: (s) => s.kind === "archwing" || (s.kind === "weapon" && s.weaponClass === "archwing") },
+    { key: "robot", label: t("grp_necromech"), test: (s) => s.kind === "robot" },
     { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" },
     { key: "weapother", label: t("grp_weap_other"), test: (s) => s.kind === "weapon" && !s.weaponClass },
     { key: "other", label: t("kind_other"), test: (s) => s.kind === "other" },
@@ -718,6 +723,7 @@ function renderAssembly() {
           s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
           masteryBadge,
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
+          !s.owned && s.craftable === false ? `<span class="badge nocraft">${esc(t("badge_nocraft"))}</span>` : "",
           !s.owned && s.parts?.length ? `<span class="badge">${esc(t("parts_count", { n: ownedParts(s), m: s.parts.length }))}</span>` : "",
         ].join("");
         const parts = s.parts
@@ -772,7 +778,7 @@ function renderJunk() {
   const others = (asm.others || []).filter((o) =>
     !q || norm(o.nameRu || "").includes(q) || norm(o.name).includes(q));
 
-  const order = ["spectres", "materials", "mechs", "archwing", "pets", "abilities", "other"];
+  const order = ["spectres", "pets", "abilities", "other"];
   let html = "";
   let shown = 0;
   for (const key of order) {
@@ -782,7 +788,8 @@ function renderJunk() {
     const rows = items.map((o) => {
       const count = o.count > 1 ? `<span class="qty">×${fmt(o.count)}</span>` : "";
       const have = `<span class="badge ok">${esc(t("badge_have"))}</span>`;
-      return `<li class="junk-row">${picHtml(o.pic)}<span class="txt">${esc(state.lang === "ru" && o.nameRu ? o.nameRu : o.name)}</span>${have}${count}</li>`;
+      const src = o.source ? `<span class="qty src">${esc(o.source)}</span>` : "";
+      return `<li class="junk-row">${picHtml(o.pic)}<span class="txt">${esc(state.lang === "ru" && o.nameRu ? o.nameRu : o.name)}</span>${src}${have}${count}</li>`;
     }).join("");
     html += sectionHtml(key, t("junk_" + key), items.length, `<ul class="parts junk-list">${rows}</ul>`, false);
   }

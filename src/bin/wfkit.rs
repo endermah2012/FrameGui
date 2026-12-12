@@ -240,6 +240,8 @@ fn kind_label(k: &assembly::SetKind) -> &'static str {
         assembly::SetKind::Warframe => "Warframe",
         assembly::SetKind::Weapon => "Weapon  ",
         assembly::SetKind::Sentinel => "Sentinel",
+        assembly::SetKind::Archwing => "Archwing",
+        assembly::SetKind::Robot => "Robot   ",
         assembly::SetKind::Other => "Other   ",
     }
 }

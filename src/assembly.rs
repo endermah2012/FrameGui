@@ -39,6 +39,11 @@ const SET_DIRS: &[&str] = &[
     "/Recipes/WarframeRecipes/",
     "/Recipes/ArchwingRecipes/",
     "/Recipes/SentinelRecipes/",
+    // Necramech parts, landing-craft (ship) parts and operator armour are
+    // craftable equipment too — they belong on the assembly tab.
+    "/Recipes/DeimosRecipes/Mechs/",
+    "/Recipes/LandingCraftRecipes/",
+    "/Recipes/OperatorArmour/",
 ];
 
 /// Internal placeholder stems that are not real, obtainable items
@@ -66,6 +71,8 @@ pub enum SetKind {
     Warframe,
     Weapon,
     Sentinel,
+    Archwing,
+    Robot,
     Other,
 }
 
@@ -85,6 +92,9 @@ pub struct OtherItem {
     pub item_type: String,
     /// Owned copy count (blueprints count as 1).
     pub count: i64,
+    /// For ability overrides: the warframe the substitution belongs to
+    /// (localized), so the Helminth list says where each power comes from.
+    pub source: Option<String>,
 }
 
 /// State of one slot of a set.
@@ -142,6 +152,9 @@ pub struct AssemblySet {
     /// `"primary"` / `"secondary"` / `"melee"`; None for non-weapons and
     /// weapons whose class can't be determined from paths.
     pub weapon_class: Option<String>,
+    /// False for things that cannot be built at all (boss drops, shop-only,
+    /// quest rewards…) — the UI marks them «Не крафтится».
+    pub craftable: bool,
     /// All slots of this set, in canonical order.
     pub parts: Vec<PartSlot>,
 }
@@ -212,7 +225,11 @@ pub fn classify(item_type: &str) -> Option<Classified> {
     if is_sentinel_weapon_part(item_type) {
         return None;
     }
-    let is_part = item_type.contains("/WeaponParts/") || item_type.contains("/WarframeRecipes/");
+    let is_part = item_type.contains("/WeaponParts/")
+        || item_type.contains("/WarframeRecipes/")
+        || item_type.contains("/ArchwingRecipes/")
+        || item_type.contains("/DeimosRecipes/Mechs/")
+        || item_type.contains("/LandingCraftRecipes/");
     // A blueprint counts only when it lives in a set-building directory, or
     // directly under `/Recipes/` (standalone weapon blueprints such as
     // `Recipes/CronusBlueprint`).
@@ -296,11 +313,15 @@ fn kind_of(item_type: &str) -> SetKind {
     {
         SetKind::Sentinel
     } else {
-        // Archwing *frames* (jetpacks) are not weapons — their paths say
-        // "archwing" without any gun word; real arch-guns don't.
         let l = item_type.to_lowercase();
-        if l.contains("archwing") && !l.contains("gun") {
+        if l.contains("/mechs/") || l.contains("necromech") {
+            SetKind::Robot
+        } else if l.contains("/landingcraftrecipes/") || l.contains("/operatorarmour/") {
+            // Ship parts and operator armour: craftable, but not weapons.
             SetKind::Other
+        } else if l.contains("archwing") && !l.contains("gun") {
+            // Archwing *frames* (jetpacks) are not weapons.
+            SetKind::Archwing
         } else {
             SetKind::Weapon
         }
@@ -394,7 +415,12 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             return;
         }
         // Only things classify() rejects land here; unreleased/internal
-        // stems are hidden everywhere.
+        // stems are hidden everywhere. Gem/ore cutting intermediates are too
+        // obscure to be worth a list either.
+        let l = item_type.to_lowercase();
+        if l.contains("prospecting") || l.contains("eidolonrecipes") {
+            return;
+        }
         match classify(item_type) {
             None => {}
             Some(_) => return,
@@ -413,6 +439,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             pic: None,
             item_type: item_type.to_string(),
             count: 0,
+            source: None,
         });
         e.count += count;
     };
@@ -523,6 +550,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             name_ru: None,
             pic: None,
             can_build,
+            craftable: true,
             weapon_class: (matches!(kind, SetKind::Weapon)).then(|| {
                 let paths = g
                     .slots

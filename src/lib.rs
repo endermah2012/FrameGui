@@ -35,6 +35,24 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
                 s.pic = m.pic;
             }
         }
+        // Weapon parts of *missing* slots carry no ItemType — synthesize the
+        // conventional part path so the UI can show its icon.
+        if s.kind == assembly::SetKind::Weapon {
+            for p in &mut s.parts {
+                if p.item_type.is_some() || p.token == "Blueprint" {
+                    continue;
+                }
+                let cand = format!(
+                    "/Lotus/Types/Recipes/Weapons/WeaponParts/{}{}{}",
+                    s.stem,
+                    if s.prime { "Prime" } else { "" },
+                    p.token
+                );
+                if itemdb::meta_by_unique(&cand).and_then(|m| m.pic).is_some() {
+                    p.item_type = Some(cand);
+                }
+            }
+        }
         // Part paths (`/WeaponParts/…`) carry no class info — fall back to
         // the finished item's game path from the item DB.
         if s.kind == assembly::SetKind::Weapon && s.weapon_class.is_none() {
@@ -65,6 +83,29 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
                 o.pic = m.pic;
             }
         }
+        // Ability overrides: attach the source warframe (localized).
+        if o.item_type.contains("/AbilityOverrides/") {
+            let seg = o.item_type.rsplit('/').next().unwrap_or("").to_lowercase();
+            let seg = seg.strip_suffix("blueprint").unwrap_or(&seg).to_lowercase();
+            if seg.starts_with("helminth") {
+                o.source = Some("Гельминт".to_string());
+            }
+            for e in itemdb::catalog() {
+                if e.class != itemdb::CatalogClass::Warframe
+                    || EXCLUDED_FRAMES.contains(&e.name.as_str())
+                {
+                    continue;
+                }
+                let last = e.unique_name.rsplit('/').next().unwrap_or("").to_lowercase();
+                let name_key = e.name.to_lowercase().replace(' ', "");
+                if (last.len() >= 4 && seg.starts_with(&last)) || seg.starts_with(&name_key) {
+                    o.source = itemdb::meta_by_unique(&e.unique_name)
+                        .and_then(|m| m.ru)
+                        .or_else(|| Some(e.name.clone()));
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -72,11 +113,11 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
 /// does **not** own yet, as fully-missing sets — the assembly tab doubles as
 /// a "collect everything" wishlist. Existing sets (grouped from owned
 /// blueprints/parts) and owned finished items are skipped.
-/// Warframes that exist in the game data but can never be assembled: the
-/// preorder-only Excalibur Prime, the quest-only Umbra variant, the Helminth
-/// "mechanic" pseudo-frame and unreleased internal codenames.
+/// Warframes that exist in the game data but are not real collectible frames:
+/// the Helminth "mechanic" pseudo-frame, unreleased internal codenames and a
+/// duplicate entry. (Excalibur Prime / Umbra / Kuva / Tenet / Coda / Mk1 stay
+/// in the list — the wishlist tracks everything, craftable or not.)
 const EXCLUDED_FRAMES: &[&str] = &[
-    "Excalibur Prime",
     "Helminth",
     "Bonewidow",
     "Follie",
@@ -85,14 +126,6 @@ const EXCLUDED_FRAMES: &[&str] = &[
     "Uriel",
     "Sirius & Orion",
 ];
-
-/// True for weapons that cannot be crafted at all: Kuva/Tenet/Coda drop from
-/// bosses, Mk1 weapons are bought, not built.
-fn uncraftable_weapon(name: &str) -> bool {
-    let n = name.to_lowercase();
-    n.contains("kuva ") || n.contains(" tenet ") || n.contains(" coda ")
-        || n.starts_with("mk1") || n.ends_with(" Umbra")
-}
 
 pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
     use assembly::{PartSlot, PartState, SetKind};
@@ -119,9 +152,6 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             continue;
         }
         if e.class == CatalogClass::Warframe && EXCLUDED_FRAMES.contains(&e.name.as_str()) {
-            continue;
-        }
-        if e.class != CatalogClass::Warframe && uncraftable_weapon(&e.name) {
             continue;
         }
         // Skip when an existing set already resolves to this exact item.
@@ -167,8 +197,23 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                 item_type: Some(comp.clone()),
             });
         }
-        if !has_physical {
-            continue;
+        // Entries without any buildable component (boss drops, shop-only
+        // weapons, legacy frames) stay in the list as collection markers.
+        // Warframes without physical components (Equinox's metamorph bits)
+        // fall back to the canonical five-slot template so they still look
+        // like a warframe card.
+        let mut craftable = has_physical;
+        if !has_physical && kind == SetKind::Warframe {
+            parts = assembly::WARFRAME_SLOTS
+                .iter()
+                .map(|t| PartSlot {
+                    token: (*t).to_string(),
+                    state: PartState::Missing,
+                    count: 0,
+                    item_type: None,
+                })
+                .collect();
+            craftable = true;
         }
 
         asm.sets.push(assembly::AssemblySet {
@@ -183,8 +228,62 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             pic: None,
             can_build: false,
             weapon_class,
+            craftable,
             parts,
         });
+    }
+}
+
+/// Owned finished items that have no set of their own (quest rewards like
+/// Excalibur Umbra, shop purchases…) still belong on the wishlist so the tab
+/// tracks the whole collection.
+pub fn add_owned_only_sets(asm: &mut assembly::AssemblyReport, inv: &model::Inventory) {
+    use assembly::{PartSlot, SetKind};
+
+    // Items already represented by some set (owned badge or resolved path).
+    let mut covered: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for s in &asm.sets {
+        if let Some(t) = &s.owned_item_type {
+            covered.insert(t.to_lowercase());
+        }
+        if let Some(u) = itemdb::unique_for_stem_pub(&s.stem, s.prime) {
+            covered.insert(u.to_lowercase());
+        }
+    }
+
+    for e in &inv.equipment {
+        let (kind, class) = match e.category {
+            "Warframes" => (SetKind::Warframe, None),
+            "Primary Weapons" => (SetKind::Weapon, Some("primary")),
+            "Secondary Weapons" => (SetKind::Weapon, Some("secondary")),
+            "Melee" => (SetKind::Weapon, Some("melee")),
+            "Sentinels" => (SetKind::Sentinel, None),
+            _ => continue,
+        };
+        let Some(ty) = e.item.item_type.as_deref() else { continue };
+        if covered.contains(&ty.to_lowercase()) {
+            continue;
+        }
+        let last = ty.rsplit('/').next().unwrap_or(ty).to_string();
+        let meta = itemdb::meta_by_unique(ty);
+        let name = meta.as_ref().and_then(|m| m.name.clone()).unwrap_or_else(|| last.clone());
+        let prime = name.to_lowercase().contains("prime");
+        asm.sets.push(assembly::AssemblySet {
+            kind,
+            name,
+            stem: last,
+            prime,
+            owned: true,
+            owned_item_type: Some(ty.to_string()),
+            xp: e.item.xp,
+            name_ru: meta.as_ref().and_then(|m| m.ru.clone()),
+            pic: meta.as_ref().and_then(|m| m.pic.clone()),
+            can_build: false,
+            weapon_class: class.map(str::to_string),
+            craftable: false,
+            parts: Vec::<PartSlot>::new(),
+        });
+        covered.insert(ty.to_lowercase());
     }
 }
 
@@ -268,6 +367,7 @@ pub fn load_state(cache_path: Option<&str>, key_hex: &str, iv_hex: &str) -> Resu
     add_missing_sets(&mut asm);
     enrich_sets(&mut asm);
     mark_alias_owned(&mut asm, &inventory);
+    add_owned_only_sets(&mut asm, &inventory);
     Ok(GameState {
         inventory,
         assembly: asm,

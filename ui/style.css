@@ -354,6 +354,8 @@ img.ico, .item .ico, .item .ico-missing {
 .junk-list { max-width: 640px; }
 .junk-list li { padding: 4px 0; }
 .junk-list li .badge { margin-left: auto; flex-shrink: 0; }
+.badge.nocraft { background:#3a2a2a; color:#d99; }
+.junk-list li .qty.src { margin-left: 6px; color: var(--muted); font-size: 12px; }
 .parts li .pm { width: 14px; text-align: center; }
 .parts li.p-missing { color: var(--muted); opacity: 0.55; }
 .parts li.p-bp { color: var(--text); }
