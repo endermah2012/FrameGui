@@ -159,6 +159,11 @@ pub struct AssemblySet {
     /// False for things that cannot be built at all (boss drops, shop-only,
     /// quest rewards…) — the UI marks them «Не крафтится».
     pub craftable: bool,
+    /// Raw materials the build consumes (blueprint + resources recipes).
+    pub resources: Vec<ResourceReq>,
+    /// Mastery XP of an item the player mastered in the past but no longer
+    /// owns (from XPInfo) — lets the UI highlight historical progress.
+    pub mastered_xp: Option<u64>,
     /// All slots of this set, in canonical order.
     pub parts: Vec<PartSlot>,
 }
@@ -339,6 +344,20 @@ pub fn kind_of(item_type: &str) -> SetKind {
             SetKind::Weapon
         }
     }
+}
+
+/// One resource requirement of a blueprint+resources craft (post-2020
+/// weapon frames are built from raw materials, not weapon parts).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceReq {
+    pub item_type: String,
+    /// English display name, filled by the enrich step.
+    pub name: Option<String>,
+    pub name_ru: Option<String>,
+    pub pic: Option<String>,
+    /// Amount required by the build.
+    pub count: i64,
 }
 
 /// Accumulator while scanning parts and blueprints.
@@ -564,6 +583,8 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             pic: None,
             can_build,
             craftable: true,
+            resources: Vec::new(),
+            mastered_xp: None,
             weapon_class: (matches!(kind, SetKind::Weapon)).then(|| {
                 let paths = g
                     .slots

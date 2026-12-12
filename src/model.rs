@@ -95,6 +95,10 @@ pub struct Inventory {
     pub abilities: Vec<Stack>,
     pub misc: Vec<Stack>,
     pub quests: Vec<Quest>,
+    /// ItemType → mastery XP for every entry in the XPInfo array, including
+    /// items the player no longer owns (historical mastery progress).
+    #[serde(skip)]
+    pub xp_history: std::collections::HashMap<String, u64>,
 }
 
 /// WorldState array keys mapped to display categories. Order defines output
@@ -168,6 +172,7 @@ impl Inventory {
             }
         }
 
+        inv.xp_history = xp_info;
         inv.mods = stacks(obj, "RawUpgrades");
         // Split the consumables array: real consumables vs one-time unlocks.
         let is_ability = |ty: &str| {

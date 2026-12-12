@@ -60,6 +60,7 @@ struct DbEntry {
 #[serde(rename_all = "camelCase")]
 struct DbComp {
     unique_name: Option<String>,
+    item_count: Option<i64>,
 }
 
 /// Per-category DBs worth loading (skip the huge `Relics.json`, which the
@@ -133,8 +134,8 @@ pub struct CatalogEntry {
     /// English display name, e.g. `Akarius Prime`.
     pub name: String,
     pub class: CatalogClass,
-    /// `uniqueName`s of the blueprint/part components (may be empty).
-    pub components: Vec<String>,
+    /// Blueprint/part/resource components (uniqueName + amount).
+    pub components: Vec<(String, i64)>,
 }
 
 pub struct ItemDb {
@@ -194,8 +195,19 @@ impl ItemDb {
             if unique.contains("/WeaponParts/") || unique.contains("/Recipes/") {
                 continue;
             }
-            // Prefer entries that actually have a Russian name and an icon.
-            let score = i8::from(m.ru.is_some()) + 2 * i8::from(m.pic.is_some());
+            // Skins reuse finished-item stems (TextureOverrides/Frost would
+            // shadow the Frost warframe) — never index them.
+            if unique.contains("/Skins/") {
+                continue;
+            }
+            // Prefer entries that actually have a Russian name and an icon,
+            // and real frames/weapons over everything else.
+            let score = i8::from(m.ru.is_some())
+                + 2 * i8::from(m.pic.is_some())
+                + 4 * i8::from(
+                    unique.starts_with("/Lotus/Powersuits/")
+                        || unique.starts_with("/Lotus/Weapons/"),
+                );
             let mut keys: Vec<String> = Vec::new();
             if let Some(last) = unique.rsplit('/').next() {
                 if !PART_SEGMENTS.iter().any(|s| last.to_lowercase().ends_with(s)) {
@@ -293,7 +305,9 @@ impl ItemDb {
                             .components
                             .iter()
                             .flatten()
-                            .filter_map(|c| c.unique_name.clone())
+                            .filter_map(|c| {
+                                c.unique_name.clone().map(|u| (u, c.item_count.unwrap_or(1)))
+                            })
                             .collect();
                         catalog.push(CatalogEntry { unique_name: unique.clone(), name, class, components });
                     }

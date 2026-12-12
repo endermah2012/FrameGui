@@ -76,7 +76,9 @@ const I18N = {
     grp_necromech: "Некромехи",
     badge_have: "Есть",
     badge_nocraft: "Не крафтится",
+    res_title: "Ресурсы для крафта",
     junk_spectres: "Призыв спектров",
+    junk_upgrades: "Форма и катализаторы",
     junk_materials: "Самоцветы и руды (Деймос, Эйдолон)",
     junk_mechs: "Некравехи",
     junk_archwing: "Детали арчвингов",
@@ -98,6 +100,7 @@ const I18N = {
     m_left: "осталось {n} {u}",
     m_unit: "ОМ",
     m_mastered: "Освоено",
+    m_past: "Освоено ранее — ранг {r}/{max}",
     timer_ends: "до конца {t}",
     d: "д", h: "ч", m: "м", s: "с",
     set_lang_title: "Язык интерфейса",
@@ -175,7 +178,9 @@ const I18N = {
     grp_necromech: "Necromechs",
     badge_have: "Owned",
     badge_nocraft: "Not craftable",
+    res_title: "Craft resources",
     junk_spectres: "Spectre Summons",
+    junk_upgrades: "Forma & Catalysts",
     junk_materials: "Gems & Ores (Deimos, Eidolon)",
     junk_mechs: "Necramechs",
     junk_archwing: "Archwing Parts",
@@ -197,6 +202,7 @@ const I18N = {
     m_left: "{n} {u} left",
     m_unit: "MP",
     m_mastered: "Mastered",
+    m_past: "Mastered before — rank {r}/{max}",
     timer_ends: "ends in {t}",
     d: "d", h: "h", m: "m", s: "s",
     set_lang_title: "Interface language",
@@ -345,6 +351,32 @@ function iconHtml(type) {
   if (!pic) return "";
   const url = CDN_IMG + encodeURIComponent(pic);
   return `<img class="ico" loading="lazy" src="${url}" alt="" `
+    + `onerror="this.remove()" referrerpolicy="no-referrer">`;
+}
+
+/** warframe-items has no per-part art — slots fall back to generic icons. */
+const GENERIC_PART = {
+  Barrel: ["Gun", "Barrel"],
+  Receiver: ["Gun", "Receiver"],
+  Stock: ["Gun", "Stock"],
+  Blade: ["Weapon", "Blade"],
+  Handle: ["Weapon", "Hilt"],
+  Chassis: ["Warframe", "Chassis"],
+  Helmet: ["Warframe", "Helmet"],
+  Systems: ["Warframe", "System"],
+  Harness: ["Archwing", "Harness"],
+  Wings: ["Archwing", "Wings"],
+};
+
+function genericPartIcon(s, p) {
+  if (p.token === "Blueprint" || p.token === "Neuroptics") return "";
+  let g = GENERIC_PART[p.token];
+  if (s.kind === "archwing" && (p.token === "Systems" || p.token === "Wings" || p.token === "Harness")) {
+    g = ["Archwing", p.token];
+  }
+  if (!g) return "";
+  const file = `Generic${g[0]}${s.prime ? "Prime" : ""}${g[1]}.png`;
+  return `<img class="ico" loading="lazy" src="${CDN_IMG}${file}" alt="" `
     + `onerror="this.remove()" referrerpolicy="no-referrer">`;
 }
 
@@ -708,10 +740,16 @@ function renderAssembly() {
       .filter((s) => !state.primeOnly || s.prime)
       .filter((s) => !q || setNameMatches(s, q));
     if (!sets.length) continue;
-    // Owned / most-complete sets first, then by how many pieces are owned.
+    // Mastered items first (owned ones beat historical ones), then missing
+    // craftable, and non-craftable drops last of all.
     const ownedParts = (s) => (s.parts || []).filter((p) => p.state === "owned").length;
+    const rank = (s) =>
+      s.owned ? (s.xp != null && s.xp > 0 ? 0 : 1)
+      : s.masteredXp != null ? 2
+      : s.craftable === false ? 4
+      : 3;
     sets.sort((a, b) =>
-      (b.owned ? 1 : 0) - (a.owned ? 1 : 0) ||
+      rank(a) - rank(b) ||
       ownedParts(b) - ownedParts(a) ||
       norm(setLabel(a)).localeCompare(norm(setLabel(b))));
     shown += sets.length;
@@ -729,6 +767,15 @@ function renderAssembly() {
           masteryBadge = mi.maxed
             ? `<span class="badge ok">✓ ${esc(t("m_mastered"))}</span>`
             : `<span class="badge mastery-b" title="${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))}</span>`;
+        } else if (!s.owned && s.masteredXp != null) {
+          // Crafted and levelled in the past, gone from inventory now.
+          const mi = masteryInfo(
+            s.name,
+            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "robot" ? "Robots" : "",
+            s.masteredXp);
+          masteryBadge = mi.maxed
+            ? `<span class="badge ok">✓ ${esc(t("m_mastered"))}</span>`
+            : `<span class="badge mastery-b" title="${esc(t("m_past", { r: mi.rank, max: mi.cap }))}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))}</span>`;
         }
         const badges = [
           s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
@@ -742,12 +789,17 @@ function renderAssembly() {
             const count = p.state === "owned" && p.count > 1 ? `<span class="qty">×${fmt(p.count)}</span>` : "";
             const mark = p.state === "owned" ? "✓" : p.state === "blueprint" ? "◻" : "·";
             const label = p.itemType ? nameFor(p.itemType) : partLabel(p.token);
-            return `<li class="${stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${iconHtml(p.itemType)}<span class="txt">${esc(label)}</span>${count}</li>`;
+            return `<li class="${stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${iconHtml(p.itemType) || genericPartIcon(s, p)}<span class="txt">${esc(label)}</span>${count}</li>`;
           })
           .join("");
+        const res = (s.resources || []).length
+          ? `<div class="res"><div class="res-t">${esc(t("res_title"))}</div><ul class="parts">${s.resources
+              .map((r) => `<li title="${esc(r.itemType)}">${picHtml(r.pic)}<span class="txt">${esc(state.lang === "ru" && r.nameRu ? r.nameRu : (r.name || r.itemType))}</span><span class="qty">×${fmt(r.count)}</span></li>`)
+              .join("")}</ul></div>`
+          : "";
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
           <h3>${setIconHtml(s)}<span class="set-name">${esc(setLabel(s))}</span> ${badges}</h3>
-          <ul class="parts">${parts}</ul></div>`;
+          <ul class="parts">${parts}</ul>${res}</div>`;
       })
       .join("");
     html += sectionHtml(g.key, g.label, sets.length, `<div class="grid cards-grid">${cards}</div>`, state.cat !== "all");
@@ -772,7 +824,8 @@ function picHtml(pic) {
 
 function junkGroupOf(o) {
   const ty = (o.itemType || "").toLowerCase();
-  if (ty.includes("/recipes/components/")) return "spectres";
+  if (/forma|catalyst|utilityunlocker/.test(ty)) return "upgrades";
+  if (ty.includes("/recipes/components/") || /spectre|ball|amberstar/.test(ty)) return "spectres";
   if (ty.includes("/mechs/")) return "mechs";
   if (ty.includes("archwing")) return "archwing";
   if (ty.includes("prospecting") || ty.includes("deimosrecipes") || ty.includes("eidolonrecipes")) return "materials";
@@ -789,7 +842,7 @@ function renderJunk() {
   const others = (asm.others || []).filter((o) =>
     !q || norm(o.nameRu || "").includes(q) || norm(o.name).includes(q));
 
-  const order = ["spectres", "pets", "abilities", "other"];
+  const order = ["spectres", "upgrades", "pets", "abilities", "other"];
   let html = "";
   let shown = 0;
   for (const key of order) {
