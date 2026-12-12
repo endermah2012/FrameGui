@@ -116,6 +116,12 @@ pub enum CatalogClass {
     Primary,
     Secondary,
     Melee,
+    /// Archwing jetpack frames.
+    Archwing,
+    /// Archwing ranged weapons.
+    ArchGun,
+    /// Archwing melee weapons.
+    ArchMelee,
 }
 
 /// One finished Warframe / weapon from the per-category DBs — used to show
@@ -250,6 +256,9 @@ impl ItemDb {
                 "Primary.json" => Some(CatalogClass::Primary),
                 "Secondary.json" => Some(CatalogClass::Secondary),
                 "Melee.json" => Some(CatalogClass::Melee),
+                "Archwing.json" => Some(CatalogClass::Archwing),
+                "Arch-Gun.json" => Some(CatalogClass::ArchGun),
+                "Arch-Melee.json" => Some(CatalogClass::ArchMelee),
                 _ => None,
             };
             let path = cached_data.join("json").join(file);
@@ -274,7 +283,11 @@ impl ItemDb {
                     // Only real, named items with a game path — never parts.
                     let ok_path = unique.starts_with("/Lotus/")
                         && (class == CatalogClass::Warframe
+                            || class == CatalogClass::Archwing
                             || unique.starts_with("/Lotus/Weapons/"));
+                    // PvP-only variants duplicate a real part name with no
+                    // components — skip them so the real entry wins.
+                    let ok_path = ok_path && !unique.contains("PvPVariant");
                     if ok_path && !name.is_empty() && seen_catalog.insert(unique.clone()) {
                         let components = entry
                             .components

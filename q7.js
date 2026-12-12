@@ -1,0 +1,1 @@
+JSON.stringify(state.game.assembly.sets.filter((s) => /gauss|mesa|soma|odonata|corvas|larkspur/i.test(s.name)).map((s) => ({ n: s.name, kind: s.kind, owned: s.owned, craft: s.craftable, wc: s.weaponClass, parts: s.parts.map((p) => p.token + (p.state === "owned" ? "+" : "-")) })))

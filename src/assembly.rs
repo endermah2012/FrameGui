@@ -73,6 +73,10 @@ pub enum SetKind {
     Sentinel,
     Archwing,
     Robot,
+    /// Modular melee (Zaw) components and combos.
+    Zaw,
+    /// Modular kitgun components.
+    Kitgun,
     Other,
 }
 
@@ -305,7 +309,7 @@ fn pretty_name(stem: &str, prime: bool) -> String {
 }
 
 /// Classify a kind from the item type path.
-fn kind_of(item_type: &str) -> SetKind {
+pub fn kind_of(item_type: &str) -> SetKind {
     if item_type.contains("/WarframeRecipes/") {
         SetKind::Warframe
     } else if item_type.to_lowercase().contains("sentinel")
@@ -314,13 +318,22 @@ fn kind_of(item_type: &str) -> SetKind {
         SetKind::Sentinel
     } else {
         let l = item_type.to_lowercase();
-        if l.contains("/mechs/") || l.contains("necromech") {
+        if l.contains("/modularmelee01/") {
+            SetKind::Zaw
+        } else if l.contains("/infkitgun/") {
+            SetKind::Kitgun
+        } else if l.contains("/mechs/") || l.contains("necromech") {
             SetKind::Robot
         } else if l.contains("/landingcraftrecipes/") || l.contains("/operatorarmour/") {
             // Ship parts and operator armour: craftable, but not weapons.
             SetKind::Other
+        } else if l.contains("/archwingrecipes/") || l.contains("/powersuits/archwing/") {
+            // Archwing *frames* (jetpacks) and their recipes.
+            SetKind::Archwing
+        } else if l.contains("/weapons/tenno/archwing/") {
+            // Arch-guns and arch-melee are weapons.
+            SetKind::Weapon
         } else if l.contains("archwing") && !l.contains("gun") {
-            // Archwing *frames* (jetpacks) are not weapons.
             SetKind::Archwing
         } else {
             SetKind::Weapon

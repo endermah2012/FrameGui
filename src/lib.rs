@@ -63,7 +63,9 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
                         itemdb::CatalogClass::Primary => "primary",
                         itemdb::CatalogClass::Secondary => "secondary",
                         itemdb::CatalogClass::Melee => "melee",
-                        itemdb::CatalogClass::Warframe => "melee",
+                        itemdb::CatalogClass::ArchGun => "archgun",
+                        itemdb::CatalogClass::ArchMelee => "archmelee",
+                        itemdb::CatalogClass::Warframe | itemdb::CatalogClass::Archwing => "melee",
                     })
                     .map(str::to_string)
                     .or_else(|| class_from_path(&u));
@@ -118,6 +120,7 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport) {
 /// duplicate entry. (Excalibur Prime / Umbra / Kuva / Tenet / Coda / Mk1 stay
 /// in the list — the wishlist tracks everything, craftable or not.)
 const EXCLUDED_FRAMES: &[&str] = &[
+    "Excalibur Prime",
     "Helminth",
     "Bonewidow",
     "Follie",
@@ -137,12 +140,6 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         let base = s.stem.replace("Prime", "");
         covered.insert(norm_key(&format!("{}{}", base, if s.prime { "Prime" } else { "" }))); 
     }
-    for u in &asm.owned_uniques {
-        covered.insert(norm_key(u));
-        if let Some(last) = u.rsplit('/').next() {
-            covered.insert(norm_key(last));
-        }
-    }
 
     let mut added_names: std::collections::HashSet<String> = std::collections::HashSet::new();
     for e in itemdb::catalog() {
@@ -154,23 +151,21 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         if e.class == CatalogClass::Warframe && EXCLUDED_FRAMES.contains(&e.name.as_str()) {
             continue;
         }
-        // Skip when an existing set already resolves to this exact item.
-        let stem = e.name.trim_end_matches(" Prime").to_string();
-        if let Some(u) = itemdb::unique_for_stem_pub(&stem, prime) {
-            if asm.owned_uniques.contains(&u) || asm.sets.iter().any(|s| s.owned_item_type.as_deref() == Some(u.as_str())) {
-                continue;
-            }
-        }
-
+        // Path-based classification (Zaw / necromech…) wins over the DB
+        // category for weapons; frames and archwing jetpacks are frame-like.
         let kind = match e.class {
             CatalogClass::Warframe => SetKind::Warframe,
-            _ => SetKind::Weapon,
+            CatalogClass::Archwing => SetKind::Archwing,
+            CatalogClass::ArchMelee => SetKind::Weapon,
+            _ => assembly::kind_of(&e.unique_name),
         };
         let weapon_class = match e.class {
-            CatalogClass::Warframe => None,
+            CatalogClass::Warframe | CatalogClass::Archwing => None,
             CatalogClass::Primary => Some("primary".to_string()),
             CatalogClass::Secondary => Some("secondary".to_string()),
             CatalogClass::Melee => Some("melee".to_string()),
+            CatalogClass::ArchGun => Some("archgun".to_string()),
+            CatalogClass::ArchMelee => Some("archmelee".to_string()),
         };
 
         // Slots come from the item's own component list. An entry whose
@@ -197,12 +192,20 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                 item_type: Some(comp.clone()),
             });
         }
-        // Entries without any buildable component (boss drops, shop-only
-        // weapons, legacy frames) stay in the list as collection markers.
+        // Craftability: an entry with any component (blueprint, resource or
+        // physical part) is craftable — since 2020 most weapons are built
+        // from blueprints + resources, not weapon parts. Only true drops /
+        // shop / quest rewards stay uncraftable.
+        let n = e.name.to_lowercase();
+        let drop = n.contains("kuva ")
+            || n.contains(" tenet ")
+            || n.contains(" coda ")
+            || n.starts_with("mk1")
+            || n.ends_with(" umbra");
+        let mut craftable = !drop && !e.components.is_empty();
         // Warframes without physical components (Equinox's metamorph bits)
         // fall back to the canonical five-slot template so they still look
         // like a warframe card.
-        let mut craftable = has_physical;
         if !has_physical && kind == SetKind::Warframe {
             parts = assembly::WARFRAME_SLOTS
                 .iter()
@@ -213,9 +216,10 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                     item_type: None,
                 })
                 .collect();
-            craftable = true;
+            craftable = !drop;
         }
 
+        let stem = e.name.trim_end_matches(" Prime").to_string();
         asm.sets.push(assembly::AssemblySet {
             kind,
             name: e.name.clone(),
@@ -232,7 +236,61 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             parts,
         });
     }
+
+    // Kitgun modular components: not in the weapon DBs, but they are real
+    // craftable gear with localized names in the game data.
+    for &(unique, en) in KITGUN_PARTS {
+        let m = itemdb::meta_by_unique(unique);
+        let name = m.as_ref().and_then(|m| m.name.clone()).unwrap_or_else(|| en.to_string());
+        if asm.sets.iter().any(|s| s.kind == SetKind::Kitgun && s.name == name) {
+            continue;
+        }
+        let owned = asm.owned_uniques.iter().any(|u| u == unique);
+        asm.sets.push(assembly::AssemblySet {
+            kind: SetKind::Kitgun,
+            name,
+            stem: unique.rsplit('/').next().unwrap_or(unique).to_string(),
+            prime: false,
+            owned,
+            owned_item_type: owned.then(|| unique.to_string()),
+            xp: None,
+            name_ru: m.as_ref().and_then(|m| m.ru.clone()),
+            pic: m.as_ref().and_then(|m| m.pic.clone()),
+            can_build: false,
+            weapon_class: None,
+            craftable: true,
+            parts: Vec::<PartSlot>::new(),
+        });
+    }
 }
+
+/// The six craftable kitgun components (handles / barrels / clips).
+const KITGUN_PARTS: &[(&str, &str)] = &[
+    (
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Handles/InfPrimaryHandle/InfModularPrimaryHandlePart",
+        "Palmaris",
+    ),
+    (
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Handles/InfSecondaryHandle/InfModularSecondaryHandlePart",
+        "Ulnaris",
+    ),
+    (
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelBeam/InfModularBarrelBeamPart",
+        "Vermisplicer",
+    ),
+    (
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Barrels/InfBarrelEgg/InfModularBarrelEggPart",
+        "Sporelacer",
+    ),
+    (
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Clips/InfSmallClip/InfModularClipSmallPart",
+        "Thymoid",
+    ),
+    (
+        "/Lotus/Weapons/Infested/Pistols/InfKitGun/Clips/InfSmallClip/InfModularClipSmallCritStatPart",
+        "Arcroid",
+    ),
+];
 
 /// Owned finished items that have no set of their own (quest rewards like
 /// Excalibur Umbra, shop purchases…) still belong on the wishlist so the tab
