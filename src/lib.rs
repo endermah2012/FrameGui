@@ -184,20 +184,47 @@ pub fn dedupe_sets(asm: &mut assembly::AssemblyReport) {
             None => true,
         }
     });
-    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for s in &asm.sets {
-        if s.owned {
-            taken.insert(format!("{}|{}", norm_key(&s.name), s.prime));
+    // Internal codename sets whose stem is the finished item's path tail
+    // («CrpBETetra») drop when the catalog card with the real name («Tenet
+    // Tetra») is present.
+    let real_of: std::collections::HashMap<String, (String, bool)> = itemdb::catalog()
+        .iter()
+        .map(|e| {
+            (
+                norm_key(e.unique_name.rsplit('/').next().unwrap_or("")),
+                (e.name.clone(), e.name.to_lowercase().contains("prime")),
+            )
+        })
+        .collect();
+    let present: std::collections::HashSet<String> =
+        asm.sets.iter().map(|s| norm_key(&s.name)).collect();
+    asm.sets.retain(|s| match real_of.get(&norm_key(&s.stem)) {
+        // Only drop an internal codename card: same prime flag, different
+        // name, and the real-name card is present.
+        Some((real, rprime)) => {
+            *rprime != s.prime
+                || norm_key(&s.name) == norm_key(real)
+                || !present.contains(&norm_key(real))
         }
-    }
+        None => true,
+    });
+
+    // Exact name+prime duplicates: the owned copy wins, unowned ones drop.
+    let key_of = |s: &assembly::AssemblySet| format!("{}|{}", norm_key(&s.name), s.prime);
+    let owned_keys: std::collections::HashSet<String> =
+        asm.sets.iter().filter(|s| s.owned).map(key_of).collect();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut out: Vec<assembly::AssemblySet> = Vec::new();
     for s in std::mem::take(&mut asm.sets) {
-        let k = format!("{}|{}", norm_key(&s.name), s.prime);
-        if taken.contains(&k) {
-            continue;
+        let k = key_of(&s);
+        let keep = if owned_keys.contains(&k) {
+            seen.insert(k)
+        } else {
+            !owned_keys.contains(&k) && seen.insert(k)
+        };
+        if keep {
+            out.push(s);
         }
-        taken.insert(k);
-        out.push(s);
     }
     asm.sets = out;
 }
@@ -245,11 +272,12 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         // Equinox's metamorph bits, mechanic pseudo-frames…) is not a
         // buildable set and is skipped entirely.
         let n = e.name.to_lowercase();
-        let drop = n.contains("kuva ")
-            || n.contains(" tenet ")
-            || n.contains(" coda ")
-            || n.starts_with("mk1")
-            || n.ends_with(" umbra");
+        // Word-boundary check: family words sit at the start of the name
+        // («Tenet Envoy», «Kuva Bramma»), so spaced `contains` misses them.
+        let drop = n.starts_with("mk1")
+            || n.split_whitespace().any(|w| {
+                w == "kuva" || w == "tenet" || w == "coda" || w == "umbra"
+            });
         let mut parts: Vec<PartSlot> = Vec::new();
         let mut resources: Vec<assembly::ResourceReq> = Vec::new();
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -263,15 +291,20 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                         None if c.blueprint => "Blueprint".to_string(),
                         None => continue,
                     };
-                    if !seen.insert(token.clone()) {
-                        continue;
+                    if seen.insert(token.clone()) {
+                        parts.push(PartSlot {
+                            token,
+                            state: PartState::Missing,
+                            count: 0,
+                            need: *count,
+                            item_type: Some(comp.clone()),
+                        });
+                    } else if let Some(slot) =
+                        parts.iter_mut().find(|x| x.token == token)
+                    {
+                        // Dual wield sets ask for two copies of one part.
+                        slot.need += *count;
                     }
-                    parts.push(PartSlot {
-                        token,
-                        state: PartState::Missing,
-                        count: 0,
-                        item_type: Some(comp.clone()),
-                    });
                 }
                 // Blueprint + resources crafting: raw materials with amounts.
                 None => {
@@ -307,6 +340,7 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                     token: (*t).to_string(),
                     state: PartState::Missing,
                     count: 0,
+                    need: 1,
                     item_type: None,
                 })
                 .collect();
