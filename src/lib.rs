@@ -94,6 +94,7 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport, xp_history: &std::collect
                         itemdb::CatalogClass::Warframe | itemdb::CatalogClass::Archwing => "melee",
                         // Unreachable for weapon-kind sets; keeps the match total.
                         itemdb::CatalogClass::Sentinel | itemdb::CatalogClass::Pet => "melee",
+                        itemdb::CatalogClass::KitgunPart => "melee",
                     })
                     .map(str::to_string)
                     .or_else(|| class_from_path(&u));
@@ -278,11 +279,12 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::ArchMelee => SetKind::Weapon,
             CatalogClass::Sentinel => SetKind::Sentinel,
             CatalogClass::Pet => SetKind::Pet,
+            CatalogClass::KitgunPart => SetKind::Kitgun,
             _ => assembly::kind_of(&e.unique_name),
         };
         let mut weapon_class = match e.class {
             CatalogClass::Warframe | CatalogClass::Archwing => None,
-            CatalogClass::Sentinel | CatalogClass::Pet => None,
+            CatalogClass::Sentinel | CatalogClass::Pet | CatalogClass::KitgunPart => None,
             CatalogClass::Primary => Some("primary".to_string()),
             CatalogClass::Secondary => Some("secondary".to_string()),
             CatalogClass::Melee => Some("melee".to_string()),

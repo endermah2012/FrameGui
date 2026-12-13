@@ -127,6 +127,9 @@ pub enum CatalogClass {
     Sentinel,
     /// Pet power suits and their modular gear (moa, hounds, mutagens…).
     Pet,
+    /// Modular kitgun components (handles / barrels / clips) — they live in
+    /// the Misc DB with real crafting recipes.
+    KitgunPart,
 }
 
 /// One finished Warframe / weapon from the per-category DBs — used to show
@@ -277,6 +280,7 @@ impl ItemDb {
                 "Arch-Melee.json" => Some(CatalogClass::ArchMelee),
                 "Sentinels.json" => Some(CatalogClass::Sentinel),
                 "Pets.json" => Some(CatalogClass::Pet),
+                "Misc.json" => Some(CatalogClass::KitgunPart),
                 _ => None,
             };
             let path = cached_data.join("json").join(file);
@@ -300,9 +304,16 @@ impl ItemDb {
                     let name = entry.name.clone().unwrap_or_default();
                     // Only real, named items with a game path — never parts.
                     let ok_path = unique.starts_with("/Lotus/")
-                        && (class == CatalogClass::Warframe
-                            || class == CatalogClass::Archwing
-                            || unique.starts_with("/Lotus/Weapons/")
+                        && ((class == CatalogClass::Warframe
+                            || class == CatalogClass::Archwing)
+                            // Only the modular kitgun gear, never the rest of
+                            // the Misc DB (consumables, spectres, amp parts…).
+                            || (class == CatalogClass::KitgunPart
+                                && unique.contains("/InfKitGun/"))
+                            // Real weapons; kitgun-class Misc entries are
+                            // handled by the clause above, not this one.
+                            || (class != CatalogClass::KitgunPart
+                                && unique.starts_with("/Lotus/Weapons/"))
                             // Companions: finished power suits, plus the
                             // modular pet gear that is actually crafted.
                             || (class == CatalogClass::Sentinel

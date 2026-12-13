@@ -722,64 +722,44 @@ function renderLoadout() {
   $("#counter").textContent = shown ? t("shown", { n: shown }) : "";
 }
 
-function renderAssembly() {
-  const asm = state.game?.assembly;
-  const page = $("#tab-assembly");
-  if (!asm) { page.innerHTML = `<div class="empty">${esc(t("cache_not_loaded"))}</div>`; return; }
-  const q = norm(state.query);
-  let shown = 0;
+// A slot counts as done only when the recipe need is met — dual wield
+// sets ask for two copies of the same part.
+const partOk = (p) => p.state === "owned" && (p.need || 1) <= (p.count || 0);
+const ownedParts = (s) => (s.parts || []).filter(partOk).length;
+const bpParts = (s) => (s.parts || []).filter((p) => p.state === "blueprint").length;
 
-  // Sections: Warframes, then weapons split by class, then companions, then
-  // leftovers. Weapons without a resolvable class fall into "other weapons".
-  const groups = [
-    { key: "warframe", label: t("kind_warframe"), test: (s) => s.kind === "warframe" },
-    { key: "primary", label: t("grp_primary"), test: (s) => s.kind === "weapon" && s.weaponClass === "primary" },
-    { key: "secondary", label: t("grp_secondary"), test: (s) => s.kind === "weapon" && s.weaponClass === "secondary" },
-    { key: "melee", label: t("grp_melee"), test: (s) => s.kind === "weapon" && s.weaponClass === "melee" },
-    { key: "archwing", label: t("grp_archwing"), test: (s) => s.kind === "archwing" },
-    { key: "archgun", label: t("grp_archgun"), test: (s) => s.kind === "weapon" && s.weaponClass === "archgun" },
-    { key: "archmelee", label: t("grp_archmelee"), test: (s) => s.kind === "weapon" && s.weaponClass === "archmelee" },
-    { key: "zaw", label: t("grp_zaw"), test: (s) => s.kind === "zaw" },
-    { key: "kitgun", label: t("grp_kitgun"), test: (s) => s.kind === "kitgun" },
-    { key: "amp", label: t("kind_amp"), test: (s) => s.kind === "amp" },
-    { key: "robot", label: t("grp_necromech"), test: (s) => s.kind === "robot" },
-    { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" || s.kind === "pet" },
-    { key: "other", label: t("kind_other"), test: (s) => s.kind === "other" || (s.kind === "weapon" && !s.weaponClass) },
-  ];
-  const chips = [{ key: "all", label: t("sec_all") }]
-    .concat(groups.map((g) => ({ key: g.key, label: g.label })));
+// CSS class per slot state (missing / blueprint-only / owned).
+const stateClass = { owned: "p-owned", blueprint: "p-bp", missing: "p-missing" };
 
-  let html = chipsHtml(chips, state.cat);
-  const stateClass = { owned: "p-owned", blueprint: "p-bp", missing: "p-missing" };
+// Sort: mastered/owned first, then missing craftable, non-craftable last.
+function rankOf(s) {
+  return s.owned ? (s.xp != null && s.xp > 0 ? 0 : 1)
+    : s.masteredXp != null ? (s.craftable === false ? 4 : 2)
+    : s.craftable === false ? 5
+    : 3;
+}
+function rankSort(a, b) {
+  return rankOf(a) - rankOf(b) ||
+    ownedParts(b) - ownedParts(a) ||
+    bpParts(b) - bpParts(a) ||
+    norm(setLabel(a)).localeCompare(norm(setLabel(b)));
+}
 
-  for (const g of groups) {
-    if (state.cat !== "all" && state.cat !== g.key) continue;
-    const sets = asm.sets
-      .filter(g.test)
-      .filter((s) => !state.primeOnly || s.prime)
-      .filter((s) => !q || setNameMatches(s, q));
-    if (!sets.length) continue;
-    // Mastered items first (owned ones beat historical ones), then missing
-    // craftable, and non-craftable drops last of all.
-    // A slot counts as done only when the recipe need is met — dual wield
-    // sets ask for two copies of the same part.
-    const partOk = (p) => p.state === "owned" && (p.need || 1) <= (p.count || 0);
-    const ownedParts = (s) => (s.parts || []).filter(partOk).length;
-    const bpParts = (s) => (s.parts || []).filter((p) => p.state === "blueprint").length;
-    const rank = (s) =>
-      s.owned ? (s.xp != null && s.xp > 0 ? 0 : 1)
-      : s.masteredXp != null ? (s.craftable === false ? 4 : 2)
-      : s.craftable === false ? 5
-      : 3;
-    sets.sort((a, b) =>
-      rank(a) - rank(b) ||
-      ownedParts(b) - ownedParts(a) ||
-      bpParts(b) - bpParts(a) ||
-      norm(setLabel(a)).localeCompare(norm(setLabel(b))));
-    shown += sets.length;
+// Modular weapon component class from the game path (Tip/Handle/Balance for
+// Zaw, Barrels/Handles/Clips for kitguns) — drives the nested sub-sections.
+function modularSub(s) {
+  const ty = (s.parts[0] && s.parts[0].itemType) || "";
+  let m = ty.match(/ModularMelee01\/([A-Za-z]+)\//);
+  if (m) return m[1];
+  m = ty.match(/InfKitGun\/([A-Za-z]+)\//);
+  return m ? m[1] : "";
+}
+const SUB_LABEL = {
+  ru: { Tip: "Наконечники", Handle: "Рукояти", Balance: "Балансиры", Barrels: "Стволы", Clips: "Магазины", Handles: "Рукояти" },
+  en: { Tip: "Tips", Handle: "Handles", Balance: "Balancers", Barrels: "Barrels", Clips: "Clips", Handles: "Handles" },
+};
 
-    const cards = sets
-      .map((s) => {
+function setCardHtml(s) {
         // "Prime" is already part of the name — no separate badge.
         // Owned sets also show whether the item itself is mastered.
         let masteryBadge = "";
@@ -838,9 +818,81 @@ function renderAssembly() {
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
           <h3>${setIconHtml(s)}<span class="set-name">${esc(setLabel(s))}</span> ${badges}</h3>
           ${parts ? `<ul class="parts">${parts}</ul>` : ""}${res}${note}</div>`;
-      })
+}
+
+function subsHtml(subs) {
+  return subs.map(([seg, list]) => {
+    const label = (SUB_LABEL[state.lang] && SUB_LABEL[state.lang][seg]) || seg;
+    return `<details class="sect sub"><summary>${esc(label)} <span class="cnt">${list.length}</span></summary>`
+      + `<div class="grid cards-grid">${list.map(setCardHtml).join("")}</div></details>`;
+  }).join("");
+}
+
+function renderAssembly() {
+  const asm = state.game?.assembly;
+  const page = $("#tab-assembly");
+  if (!asm) { page.innerHTML = `<div class="empty">${esc(t("cache_not_loaded"))}</div>`; return; }
+  const q = norm(state.query);
+  let shown = 0;
+
+  // Sections: Warframes, then weapons split by class, then companions, then
+  // leftovers. Weapons without a resolvable class fall into "other weapons".
+  const groups = [
+    { key: "warframe", label: t("kind_warframe"), test: (s) => s.kind === "warframe" },
+    { key: "primary", label: t("grp_primary"), test: (s) => s.kind === "weapon" && s.weaponClass === "primary" },
+    { key: "secondary", label: t("grp_secondary"), test: (s) => s.kind === "weapon" && s.weaponClass === "secondary" },
+    { key: "melee", label: t("grp_melee"), test: (s) => s.kind === "weapon" && s.weaponClass === "melee" },
+    { key: "archwing", label: t("grp_archwing"), test: (s) => s.kind === "archwing" },
+    { key: "archgun", label: t("grp_archgun"), test: (s) => s.kind === "weapon" && s.weaponClass === "archgun" },
+    { key: "archmelee", label: t("grp_archmelee"), test: (s) => s.kind === "weapon" && s.weaponClass === "archmelee" },
+    { key: "zaw", label: t("grp_zaw"), test: (s) => s.kind === "zaw" },
+    { key: "kitgun", label: t("grp_kitgun"), test: (s) => s.kind === "kitgun" },
+    { key: "amp", label: t("kind_amp"), test: (s) => s.kind === "amp" },
+    { key: "robot", label: t("grp_necromech"), test: (s) => s.kind === "robot" },
+    { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" || s.kind === "pet" },
+    { key: "other", label: t("kind_other"), test: (s) => s.kind === "other" || (s.kind === "weapon" && !s.weaponClass) },
+  ];
+  const chips = [{ key: "all", label: t("sec_all") }]
+    .concat(groups.map((g) => ({ key: g.key, label: g.label })));
+
+  let html = chipsHtml(chips, state.cat);
+
+  for (const g of groups) {
+    if (state.cat !== "all" && state.cat !== g.key) continue;
+    const sets = asm.sets
+      .filter(g.test)
+      .filter((s) => !state.primeOnly || s.prime)
+      .filter((s) => !q || setNameMatches(s, q));
+    if (!sets.length) continue;
+    sets.sort(rankSort);
+    shown += sets.length;
+
+    // Zaw / kitguns: the progress-defining parts stay on the main grid, the
+    // rest move into collapsible sub-sections (hidden while collapsed).
+    let mainSets = sets;
+    const subs = [];
+    if (g.key === "zaw" || g.key === "kitgun") {
+      const mainSeg = g.key === "zaw" ? "Tip" : "Barrels";
+      mainSets = sets.filter((s) => modularSub(s) === mainSeg);
+      const bySub = new Map();
+      for (const s of sets) {
+        const seg = modularSub(s);
+        if (seg && seg !== mainSeg) {
+          if (!bySub.has(seg)) bySub.set(seg, []);
+          bySub.get(seg).push(s);
+        }
+      }
+      for (const [seg, list] of bySub) {
+        list.sort(rankSort);
+        subs.push([seg, list]);
+      }
+    }
+
+    const cards = mainSets
+      .map(setCardHtml)
       .join("");
-    html += sectionHtml(g.key, g.label, sets.length, `<div class="grid cards-grid">${cards}</div>`, state.cat !== "all");
+    html += sectionHtml(g.key, g.label, sets.length, `<div class="grid cards-grid">${cards}</div>` + subsHtml(subs), state.cat !== "all");
+    continue;
   }
 
   if (!html.includes("sect-body")) {
@@ -850,6 +902,7 @@ function renderAssembly() {
   wireChips(page);
   $("#counter").textContent = shown ? t("sets_count", { n: shown }) : "";
 }
+
 
 // ---------- misc crafting tab (spectres, materials, prints, …) ----------
 
