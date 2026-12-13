@@ -272,7 +272,7 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         }
         // Path-based classification (Zaw / necromech…) wins over the DB
         // category for weapons; frames and archwing jetpacks are frame-like.
-        let kind = match e.class {
+        let mut kind = match e.class {
             CatalogClass::Warframe => SetKind::Warframe,
             CatalogClass::Archwing => SetKind::Archwing,
             CatalogClass::ArchMelee => SetKind::Weapon,
@@ -280,7 +280,7 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::Pet => SetKind::Pet,
             _ => assembly::kind_of(&e.unique_name),
         };
-        let weapon_class = match e.class {
+        let mut weapon_class = match e.class {
             CatalogClass::Warframe | CatalogClass::Archwing => None,
             CatalogClass::Sentinel | CatalogClass::Pet => None,
             CatalogClass::Primary => Some("primary".to_string()),
@@ -289,6 +289,13 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::ArchGun => Some("archgun".to_string()),
             CatalogClass::ArchMelee => Some("archmelee".to_string()),
         };
+        // Operator gear (Sirocco & co.) is mislisted in some weapon DBs —
+        // the game path is authoritative: amps never belong to the weapon
+        // sections.
+        if e.unique_name.to_lowercase().contains("/operator/") {
+            kind = SetKind::Amp;
+            weapon_class = None;
+        }
 
         // Slots come from the item's own component list. An entry whose
         // components contain no real physical part (legacy/preorder frames,
@@ -332,9 +339,10 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                 // Blueprint + resources crafting: raw materials with amounts.
                 None => {
                     let l = comp.to_lowercase();
-                    // Modular pet gear blueprints live outside the weapon/set
-                    // dirs — still a real crafting slot for the pet set.
-                    if comp.ends_with("Blueprint") && l.contains("petparts") {
+                    // Any blueprint component is a crafting slot, wherever it
+                    // lives (weapon dirs, ClanTech, pet parts…) — it must
+                    // never hide among the raw resources.
+                    if comp.ends_with("Blueprint") {
                         if seen.insert("Blueprint".to_string()) {
                             parts.push(PartSlot {
                                 token: "Blueprint".to_string(),
@@ -485,6 +493,7 @@ pub fn add_owned_only_sets(asm: &mut assembly::AssemblyReport, inv: &model::Inve
             "Secondary Weapons" => (SetKind::Weapon, Some("secondary")),
             "Melee" => (SetKind::Weapon, Some("melee")),
             "Sentinels" => (SetKind::Sentinel, None),
+            "Operator Amps" => (SetKind::Amp, None),
             _ => continue,
         };
         let Some(ty) = e.item.item_type.as_deref() else { continue };
@@ -493,6 +502,13 @@ pub fn add_owned_only_sets(asm: &mut assembly::AssemblyReport, inv: &model::Inve
         }
         let last = ty.rsplit('/').next().unwrap_or(ty).to_string();
         let meta = itemdb::meta_by_unique(ty);
+        // Internal amp platform bases (training amp, generic amp weapon) are
+        // not collectible items — never card them with raw codename strings.
+        if kind == SetKind::Amp && meta.is_none()
+            && (last.contains("Training") || last.ends_with("AmpWeapon"))
+        {
+            continue;
+        }
         let name = meta.as_ref().and_then(|m| m.name.clone()).unwrap_or_else(|| last.clone());
         let prime = name.to_lowercase().contains("prime");
         asm.sets.push(assembly::AssemblySet {

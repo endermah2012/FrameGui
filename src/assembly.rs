@@ -79,6 +79,8 @@ pub enum SetKind {
     Kitgun,
     /// Pet power suits and their modular gear (moa / hound parts, mutagens…).
     Pet,
+    /// Operator amps (Sirocco & co.) — operator gear, not primary weapons.
+    Amp,
     Other,
 }
 
@@ -350,6 +352,9 @@ pub fn kind_of(item_type: &str) -> SetKind {
         } else if l.contains("/landingcraftrecipes/") || l.contains("/operatorarmour/") {
             // Ship parts and operator armour: craftable, but not weapons.
             SetKind::Other
+        } else if l.contains("/weapons/operator/") || l.contains("/operatoramps/") {
+            // Operator amps (Sirocco, Edun…): operator gear, not weapons.
+            SetKind::Amp
         } else if l.contains("/archwingrecipes/") || l.contains("/powersuits/archwing/") {
             // Archwing *frames* (jetpacks) and their recipes.
             SetKind::Archwing

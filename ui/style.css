@@ -339,7 +339,7 @@ img.ico, .item .ico, .item .ico-missing {
 .baro-card.here .title, .baro-card.here .eta { color: var(--green); }
 
 /* Assembly set cards */
-.cards-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); display: grid; gap: 10px; align-items: start; }
+.cards-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); display: grid; gap: 10px; }
 .card.set h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 14px; }
 .card.set h3 .set-ico { width: 30px; height: 30px; flex-shrink: 0; object-fit: contain; }
 .card.set h3 .set-name { flex: 0 1 auto; }
