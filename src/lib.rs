@@ -92,6 +92,8 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport, xp_history: &std::collect
                         itemdb::CatalogClass::ArchGun => "archgun",
                         itemdb::CatalogClass::ArchMelee => "archmelee",
                         itemdb::CatalogClass::Warframe | itemdb::CatalogClass::Archwing => "melee",
+                        // Unreachable for weapon-kind sets; keeps the match total.
+                        itemdb::CatalogClass::Sentinel | itemdb::CatalogClass::Pet => "melee",
                     })
                     .map(str::to_string)
                     .or_else(|| class_from_path(&u));
@@ -209,20 +211,38 @@ pub fn dedupe_sets(asm: &mut assembly::AssemblyReport) {
         None => true,
     });
 
-    // Exact name+prime duplicates: the owned copy wins, unowned ones drop.
-    let key_of = |s: &assembly::AssemblySet| format!("{}|{}", norm_key(&s.name), s.prime);
-    let owned_keys: std::collections::HashSet<String> =
-        asm.sets.iter().filter(|s| s.owned).map(key_of).collect();
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // Duplicates that resolve to the same finished item (internal codename
+    // vs catalog name): the owned copy wins, then the catalog-spelled name.
+    let cat_names: std::collections::HashSet<String> =
+        itemdb::catalog().iter().map(|e| norm_key(&e.name)).collect();
+    let key_of = |s: &assembly::AssemblySet| -> String {
+        if let Some(oit) = &s.owned_item_type {
+            return oit.clone();
+        }
+        if let Some(u) = itemdb::unique_for_stem_pub(&s.stem, s.prime) {
+            return u.to_string();
+        }
+        format!("{}|{}", norm_key(&s.name), s.prime)
+    };
+    let mut best: std::collections::HashMap<String, (usize, u8)> =
+        std::collections::HashMap::new();
+    for (i, s) in asm.sets.iter().enumerate() {
+        let k = key_of(s);
+        let prio = u8::from(s.owned) * 2 + u8::from(cat_names.contains(&norm_key(&s.name)));
+        match best.get(&k) {
+            None => {
+                best.insert(k, (i, prio));
+            }
+            Some((_, bp)) if prio > *bp => {
+                best.insert(k, (i, prio));
+            }
+            Some(_) => {}
+        }
+    }
+    let keep: std::collections::HashSet<usize> = best.into_values().map(|(i, _)| i).collect();
     let mut out: Vec<assembly::AssemblySet> = Vec::new();
-    for s in std::mem::take(&mut asm.sets) {
-        let k = key_of(&s);
-        let keep = if owned_keys.contains(&k) {
-            seen.insert(k)
-        } else {
-            !owned_keys.contains(&k) && seen.insert(k)
-        };
-        if keep {
+    for (i, s) in std::mem::take(&mut asm.sets).into_iter().enumerate() {
+        if keep.contains(&i) {
             out.push(s);
         }
     }
@@ -256,10 +276,13 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::Warframe => SetKind::Warframe,
             CatalogClass::Archwing => SetKind::Archwing,
             CatalogClass::ArchMelee => SetKind::Weapon,
+            CatalogClass::Sentinel => SetKind::Sentinel,
+            CatalogClass::Pet => SetKind::Pet,
             _ => assembly::kind_of(&e.unique_name),
         };
         let weapon_class = match e.class {
             CatalogClass::Warframe | CatalogClass::Archwing => None,
+            CatalogClass::Sentinel | CatalogClass::Pet => None,
             CatalogClass::Primary => Some("primary".to_string()),
             CatalogClass::Secondary => Some("secondary".to_string()),
             CatalogClass::Melee => Some("melee".to_string()),
@@ -309,6 +332,20 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
                 // Blueprint + resources crafting: raw materials with amounts.
                 None => {
                     let l = comp.to_lowercase();
+                    // Modular pet gear blueprints live outside the weapon/set
+                    // dirs — still a real crafting slot for the pet set.
+                    if comp.ends_with("Blueprint") && l.contains("petparts") {
+                        if seen.insert("Blueprint".to_string()) {
+                            parts.push(PartSlot {
+                                token: "Blueprint".to_string(),
+                                state: PartState::Missing,
+                                count: 0,
+                                need: *count,
+                                item_type: Some(comp.clone()),
+                            });
+                        }
+                        continue;
+                    }
                     if l.contains("/recipes/") || !seen_res.insert(comp.clone()) {
                         continue;
                     }

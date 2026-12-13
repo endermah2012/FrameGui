@@ -77,6 +77,8 @@ pub enum SetKind {
     Zaw,
     /// Modular kitgun components.
     Kitgun,
+    /// Pet power suits and their modular gear (moa / hound parts, mutagens…).
+    Pet,
     Other,
 }
 
@@ -461,7 +463,11 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
         // stems are hidden everywhere. Gem/ore cutting intermediates are too
         // obscure to be worth a list either.
         let l = item_type.to_lowercase();
-        if l.contains("prospecting") || l.contains("eidolonrecipes") {
+        if l.contains("prospecting")
+            || l.contains("eidolonrecipes")
+            // Modular pet gear now lives in the Companions section as sets.
+            || l.contains("/petparts/")
+        {
             return;
         }
         match classify(item_type) {

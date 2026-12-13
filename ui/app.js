@@ -724,7 +724,7 @@ function renderAssembly() {
     { key: "zaw", label: t("grp_zaw"), test: (s) => s.kind === "zaw" },
     { key: "kitgun", label: t("grp_kitgun"), test: (s) => s.kind === "kitgun" },
     { key: "robot", label: t("grp_necromech"), test: (s) => s.kind === "robot" },
-    { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" },
+    { key: "sentinel", label: t("kind_sentinel"), test: (s) => s.kind === "sentinel" || s.kind === "pet" },
     { key: "other", label: t("kind_other"), test: (s) => s.kind === "other" || (s.kind === "weapon" && !s.weaponClass) },
   ];
   const chips = [{ key: "all", label: t("sec_all") }]
@@ -765,7 +765,7 @@ function renderAssembly() {
         if (s.owned && s.ownedItemType && s.xp != null) {
           const mi = masteryInfo(
             s.ownedItemType,
-            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : "",
+            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets" : "",
             s.xp);
           masteryBadge = mi.maxed
             ? `<span class="badge ok">✓ ${esc(t("m_mastered"))}</span>`

@@ -123,6 +123,10 @@ pub enum CatalogClass {
     ArchGun,
     /// Archwing melee weapons.
     ArchMelee,
+    /// Sentinel power suits (companions).
+    Sentinel,
+    /// Pet power suits and their modular gear (moa, hounds, mutagens…).
+    Pet,
 }
 
 /// One finished Warframe / weapon from the per-category DBs — used to show
@@ -271,6 +275,8 @@ impl ItemDb {
                 "Archwing.json" => Some(CatalogClass::Archwing),
                 "Arch-Gun.json" => Some(CatalogClass::ArchGun),
                 "Arch-Melee.json" => Some(CatalogClass::ArchMelee),
+                "Sentinels.json" => Some(CatalogClass::Sentinel),
+                "Pets.json" => Some(CatalogClass::Pet),
                 _ => None,
             };
             let path = cached_data.join("json").join(file);
@@ -296,7 +302,14 @@ impl ItemDb {
                     let ok_path = unique.starts_with("/Lotus/")
                         && (class == CatalogClass::Warframe
                             || class == CatalogClass::Archwing
-                            || unique.starts_with("/Lotus/Weapons/"));
+                            || unique.starts_with("/Lotus/Weapons/")
+                            // Companions: finished power suits, plus the
+                            // modular pet gear that is actually crafted.
+                            || (class == CatalogClass::Sentinel
+                                && unique.ends_with("PowerSuit"))
+                            || (class == CatalogClass::Pet
+                                && (unique.ends_with("PowerSuit")
+                                    || unique.to_lowercase().contains("petparts"))));
                     // PvP-only variants duplicate a real part name with no
                     // components — skip them so the real entry wins.
                     let ok_path = ok_path && !unique.contains("PvPVariant");

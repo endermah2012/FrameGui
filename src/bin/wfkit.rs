@@ -244,6 +244,7 @@ fn kind_label(k: &assembly::SetKind) -> &'static str {
         assembly::SetKind::Robot => "Robot   ",
         assembly::SetKind::Zaw => "Zaw     ",
         assembly::SetKind::Kitgun => "Kitgun  ",
+        assembly::SetKind::Pet => "Pet     ",
         assembly::SetKind::Other => "Other   ",
     }
 }
