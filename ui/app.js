@@ -87,6 +87,7 @@ const I18N = {
     junk_other: "Разное",
     junk_empty: "В Разном пусто",
     fiss_hard: "Сложный",
+    note_nocraft: "Нет крафта: дроп, квест или магазин",
     baro_wares: "Товары Baro Ki'Teer",
     cyc_title: "Циклы планет",
     ev_title: "События",
@@ -191,6 +192,7 @@ const I18N = {
     junk_other: "Misc",
     junk_empty: "Misc is empty",
     fiss_hard: "Hard",
+    note_nocraft: "No crafting — drops, quests or the store",
     baro_wares: "Baro Ki'Teer's Wares",
     cyc_title: "Planet cycles",
     ev_title: "Events",
@@ -760,6 +762,7 @@ function renderAssembly() {
     // sets ask for two copies of the same part.
     const partOk = (p) => p.state === "owned" && (p.need || 1) <= (p.count || 0);
     const ownedParts = (s) => (s.parts || []).filter(partOk).length;
+    const bpParts = (s) => (s.parts || []).filter((p) => p.state === "blueprint").length;
     const rank = (s) =>
       s.owned ? (s.xp != null && s.xp > 0 ? 0 : 1)
       : s.masteredXp != null ? (s.craftable === false ? 4 : 2)
@@ -768,6 +771,7 @@ function renderAssembly() {
     sets.sort((a, b) =>
       rank(a) - rank(b) ||
       ownedParts(b) - ownedParts(a) ||
+      bpParts(b) - bpParts(a) ||
       norm(setLabel(a)).localeCompare(norm(setLabel(b))));
     shown += sets.length;
 
@@ -825,9 +829,12 @@ function renderAssembly() {
               })
               .join("")}</ul></div>`
           : "";
+        const note = s.craftable === false
+          ? `<div class="note">${esc(t("note_nocraft"))}</div>`
+          : "";
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
           <h3>${setIconHtml(s)}<span class="set-name">${esc(setLabel(s))}</span> ${badges}</h3>
-          <ul class="parts">${parts}</ul>${res}</div>`;
+          ${parts ? `<ul class="parts">${parts}</ul>` : ""}${res}${note}</div>`;
       })
       .join("");
     html += sectionHtml(g.key, g.label, sets.length, `<div class="grid cards-grid">${cards}</div>`, state.cat !== "all");
