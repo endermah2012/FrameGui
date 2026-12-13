@@ -198,7 +198,12 @@ fn weapon_class<'a>(paths: impl Iterator<Item = &'a str>, tokens: &[String]) -> 
             cls = Some("melee");
             break;
         }
-        if (l.contains("/archgun") || l.contains("/archwing")) && !l.contains("/mechs/") {
+        // Arch-guns and archwing jetpacks are different things — keep them
+        // apart so the UI can split them into their own sections.
+        if l.contains("/archgun") && !l.contains("/mechs/") {
+            cls.get_or_insert("archgun");
+        }
+        if l.contains("/archwing") && !l.contains("/mechs/") {
             cls.get_or_insert("archwing");
         }
         if l.contains("/longgun") || l.contains("/bow") || l.contains("/rifle") || l.contains("/shotgun") || l.contains("/launcher") {

@@ -522,7 +522,9 @@ fn class_from_path(unique: &str) -> Option<String> {
     let l = unique.to_lowercase();
     if l.contains("/melee") || l.contains("/fedgloves") {
         Some("melee".to_string())
-    } else if (l.contains("/archgun") || l.contains("/archwing")) && !l.contains("/mechs/") {
+    } else if l.contains("/archgun") && !l.contains("/mechs/") {
+        Some("archgun".to_string())
+    } else if l.contains("/archwing") && !l.contains("/mechs/") {
         Some("archwing".to_string())
     } else if l.contains("/longgun") || l.contains("/bow") || l.contains("/rifle") || l.contains("/shotgun") || l.contains("/launcher") {
         Some("primary".to_string())

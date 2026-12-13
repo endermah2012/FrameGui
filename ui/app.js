@@ -80,11 +80,13 @@ const I18N = {
     junk_spectres: "Призыв спектров",
     junk_upgrades: "Форма и катализаторы",
     junk_materials: "Самоцветы и руды (Деймос, Эйдолон)",
-    junk_mechs: "Некравехи",
+    junk_mechs: "Некромехи",
     junk_archwing: "Детали арчвингов",
     junk_pets: "Питомцы",
     junk_abilities: "Способности",
     junk_other: "Разное",
+    junk_empty: "В Разном пусто",
+    fiss_hard: "Сложный",
     baro_wares: "Товары Baro Ki'Teer",
     cyc_title: "Циклы планет",
     ev_title: "События",
@@ -187,6 +189,8 @@ const I18N = {
     junk_pets: "Pets",
     junk_abilities: "Ability Overrides",
     junk_other: "Misc",
+    junk_empty: "Misc is empty",
+    fiss_hard: "Hard",
     baro_wares: "Baro Ki'Teer's Wares",
     cyc_title: "Planet cycles",
     ev_title: "Events",
@@ -251,7 +255,13 @@ const PART_LABELS = {
     RightGauntlet: "Правый наруч", Gauntlet: "Наруч", Glove: "Перчатка",
     Rivet: "Заклёпка", Carapace: "Панцирь",
   },
-  en: {},
+  en: {
+    UpperLimb: "Upper Limb", LowerLimb: "Lower Limb", WeaponGlove: "Weapon Glove",
+    LeftGauntlet: "Left Gauntlet", RightGauntlet: "Right Gauntlet",
+    Gauntlet: "Gauntlet", Glove: "Glove", Rivet: "Rivet", Carapace: "Carapace",
+    Cerebrum: "Cerebrum", Beacon: "Beacon", Head: "Head", Engine: "Engine",
+    Disc: "Disc", String: "String", Limb: "Limb",
+  },
 };
 
 function partLabel(token) {
@@ -341,6 +351,10 @@ function setNameMatches(s, q) {
   if (s.nameRu && norm(s.nameRu).includes(q)) return true;
   for (const p of s.parts || []) {
     if (p.itemType && matchesQuery(p.itemType, q)) return true;
+  }
+  for (const r of s.resources || []) {
+    if (matchesQuery(r.itemType, q)) return true;
+    if ((r.nameRu && norm(r.nameRu).includes(q)) || (r.name && norm(r.name).includes(q))) return true;
   }
   return false;
 }
@@ -856,7 +870,7 @@ function renderJunk() {
   const others = (asm.others || []).filter((o) =>
     !q || norm(o.nameRu || "").includes(q) || norm(o.name).includes(q));
 
-  const order = ["spectres", "upgrades", "pets", "abilities", "other"];
+  const order = ["spectres", "upgrades", "materials", "mechs", "archwing", "pets", "abilities", "other"];
   let html = "";
   let shown = 0;
   for (const key of order) {
@@ -872,7 +886,7 @@ function renderJunk() {
     html += sectionHtml(key, t("junk_" + key), items.length, `<ul class="parts junk-list">${rows}</ul>`, false);
   }
   if (!html) {
-    html = `<div class="empty">${esc(q ? t("nothing_found") : t("empty_misc"))}</div>`;
+    html = `<div class="empty">${esc(q ? t("nothing_found") : t("junk_empty"))}</div>`;
   }
   page.innerHTML = html;
   $("#counter").textContent = shown ? t("junk_count", { n: shown }) : "";
@@ -949,10 +963,29 @@ function relayLabel(loc) {
   return loc.replace(/\((\w+)\)/, (_, p) => `(${PLANET_RU[p] || p})`);
 }
 
+// Fissure tiers as warframestat.us reports them (Lith…Omnia).
 const TIER_RU = {
-  Ancient: "Древний", Radiant: "Сияющий", Refinement: "Рафинированный",
-  Flawless: "Безупречный", Exceptional: "Исключительный", Intergalactic: "Межгалактический",
+  Lith: "Лит", Meso: "Мезо", Neo: "Нео", Axi: "Акси", Requiem: "Реквием", Omnia: "Омния",
 };
+const FACTION_RU = {
+  Grineer: "Гринир", Corpus: "Корпус", Infested: "Инфестированные", Corrupted: "Порчённые",
+};
+const MISSION_RU = {
+  Defense: "Оборона", Exterminate: "Уничтожение", Survival: "Выживание",
+  Interception: "Перехват", Rescue: "Спасение", Capture: "Захват", Spy: "Шпионаж",
+  Excavation: "Раскопки", "Mobile Defense": "Подвижная оборона", Assault: "Штурм",
+  Sabotage: "Диверсия", Sanctuary: "Святилище", Recolonization: "Реколонизация",
+  Rush: "Прорыв", Free: "Свободный рейд", Puzzle: "Головоломка",
+};
+
+/** «Koro (Kuva Fortress)» → RU planet name in parentheses. */
+function nodeLabel(node) {
+  if (!node || state.lang !== "ru") return node || "";
+  return node.replace(/\(([^)]+)\)/, (_, p) => `(${PLANET_RU[p] || p})`);
+}
+function missionLabel(ty) {
+  return state.lang === "ru" ? (MISSION_RU[ty] || ty) : (ty || "");
+}
 
 // Eta element that the per-second tick updates without re-rendering.
 function etaHtml(expiry, prefix) {
@@ -1007,10 +1040,11 @@ function renderTimers() {
   const sortie = ws.sortie;
   if (sortie) {
     const variants = (sortie.variants || [])
-      .map((v) => `<div class="sub">${esc(v.missionType || "")} — ${esc(v.modifier || "")}</div>`)
+      .map((v) => `<div class="sub">${esc(missionLabel(v.missionType))} — ${esc(v.modifier || "")} · ${esc(nodeLabel(v.node))}</div>`)
       .join("");
+    const fac = L === "ru" ? (FACTION_RU[sortie.faction] || sortie.faction) : sortie.faction;
     html += `<h2 class="section">${esc(t("sortie_title"))}</h2>
-      <div class="card timer"><div class="title">${esc(sortie.region || "")}</div>${variants}
+      <div class="card timer"><div class="title">${esc(fac || "")}${sortie.boss ? " · " + esc(sortie.boss) : ""}</div>${variants}
       ${etaHtml(sortie.expiry, { key: "timer_ends" })}</div>`;
   }
 
@@ -1019,7 +1053,7 @@ function renderTimers() {
   if (events.length) {
     html += `<h2 class="section">${esc(t("ev_title"))}</h2><div class="timer-grid">` + events
       .map((e) => `<div class="card timer"><div class="title">${esc(e.description || e.tag || "")}</div>
-        <div class="sub">${esc(e.node || "")}</div>${etaHtml(e.expiry)}</div>`)
+        <div class="sub">${esc(nodeLabel(e.node))}</div>${etaHtml(e.expiry)}</div>`)
       .join("") + `</div>`;
   }
 
@@ -1032,8 +1066,11 @@ function renderTimers() {
       .slice(0, 40)
       .map((f) => {
         const tier = L === "ru" ? (TIER_RU[f.tier] || f.tier) : f.tier;
-        return `<div class="card timer"><div class="title">${esc(tier || "")} · ${esc(f.missionType || "")}</div>
-          <div class="sub">${esc(f.node || "")}</div>${etaHtml(f.expiry)}</div>`;
+        const hard = f.isStorm
+          ? `<span class="badge">⛈ ${esc(L === "ru" ? "Шторм" : "Storm")}</span>`
+          : f.isHard ? `<span class="badge">${esc(t("fiss_hard"))}</span>` : "";
+        return `<div class="card timer"><div class="title">${esc(tier || "")} · ${esc(missionLabel(f.missionType))} ${hard}</div>
+          <div class="sub">${esc(nodeLabel(f.node))}</div>${etaHtml(f.expiry)}</div>`;
       })
       .join("") + `</div></details>`;
   }
