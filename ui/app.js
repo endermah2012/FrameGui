@@ -89,6 +89,19 @@ const I18N = {
     junk_empty: "В Разном пусто",
     fiss_hard: "Сложный",
     note_nocraft: "Нет крафта: дроп, квест или магазин",
+    sub_sentinels: "Стражи",
+    sub_kubrow: "Кубрау",
+    sub_kavats: "Каваты",
+    sub_charger: "Гельминт-инфестоид",
+    sub_moa: "МОА",
+    sub_hound: "Гончая",
+    sub_gear: "Снаряжение МОА и Гончей",
+    sub_reviv: "Вульпафила и Придазит",
+    note_incub: "Выращивается в инкубаторе",
+    note_reviv: "Поймать в Камбион-Дрифте, ревивификация у Сона",
+    note_sisters: "Дроп с Сестёр Парвос, сборка у Legs",
+    note_legs: "Чертежи у Legs в Фортуне",
+    note_shared: "Общая деталь для МОА и Гончей",
     baro_wares: "Товары Baro Ki'Teer",
     cyc_title: "Циклы планет",
     ev_title: "События",
@@ -195,6 +208,19 @@ const I18N = {
     junk_empty: "Misc is empty",
     fiss_hard: "Hard",
     note_nocraft: "No crafting — drops, quests or the store",
+    sub_sentinels: "Sentinels",
+    sub_kubrow: "Kubrow",
+    sub_kavats: "Kavats",
+    sub_charger: "Helminth Charger",
+    sub_moa: "MOA",
+    sub_hound: "Hound",
+    sub_gear: "MOA & Hound Gear",
+    sub_reviv: "Vulpaphyla & Predasite",
+    note_incub: "Bred in an incubator",
+    note_reviv: "Catch in Cambion Drift, revivify at Son",
+    note_sisters: "Drops from Sisters of Parvos, assembled at Legs",
+    note_legs: "Blueprints from Legs in Fortuna",
+    note_shared: "Shared MOA/Hound part",
     baro_wares: "Baro Ki'Teer's Wares",
     cyc_title: "Planet cycles",
     ev_title: "Events",
@@ -745,6 +771,21 @@ function rankSort(a, b) {
     norm(setLabel(a)).localeCompare(norm(setLabel(b)));
 }
 
+// Companion family from the localized name — drives the companion sub-tabs
+// (suits are tracked simply, gear and revivification components by craft).
+function petGroup(s) {
+  const n = s.nameRu || s.name || "";
+  if (s.kind === "sentinel") return "sentinels";
+  if (/кубрау|kubrow/i.test(n)) return "kubrow";
+  if (/кават|kavat|венари|venari/i.test(n)) return "kavats";
+  if (/инфестоид|charger/i.test(n)) return "charger";
+  if (/гончая|hound/i.test(n)) return "hound";
+  if (/мутаген|антиген|mutagen|antigen/i.test(n)) return "reviv";
+  if (/вульпафила|придазит|vulpaphyla|predasite/i.test(n)) return "reviv";
+  if (/ядро|гироскоп|лапк|стабилизатор|кронштейн|core|gyro|bracket|stabiliz/i.test(n)) return "gear";
+  return "moa";
+}
+
 // Modular weapon component class from the game path (Tip/Handle/Balance for
 // Zaw, Barrels/Handles/Clips for kitguns) — drives the nested sub-sections.
 function modularSub(s) {
@@ -759,7 +800,7 @@ const SUB_LABEL = {
   en: { Tip: "Tips", Handle: "Handles", Balance: "Balancers", Barrels: "Barrels", Clips: "Clips", Handles: "Handles" },
 };
 
-function setCardHtml(s) {
+function setCardHtml(s, noteKey) {
         // "Prime" is already part of the name — no separate badge.
         // Owned sets also show whether the item itself is mastered.
         let masteryBadge = "";
@@ -812,9 +853,11 @@ function setCardHtml(s) {
               })
               .join("")}</ul></div>`
           : "";
-        const note = s.craftable === false
-          ? `<div class="note">${esc(t("note_nocraft"))}</div>`
-          : "";
+        const note = noteKey
+          ? `<div class="note">${esc(t(noteKey))}</div>`
+          : s.craftable === false
+            ? `<div class="note">${esc(t("note_nocraft"))}</div>`
+            : "";
         return `<div class="card set ${s.owned ? "is-owned" : ""} ${s.can_build ? "is-buildable" : ""}">
           <h3>${setIconHtml(s)}<span class="set-name">${esc(setLabel(s))}</span> ${badges}</h3>
           ${parts ? `<ul class="parts">${parts}</ul>` : ""}${res}${note}</div>`;
@@ -824,7 +867,7 @@ function subsHtml(subs) {
   return subs.map(([seg, list]) => {
     const label = (SUB_LABEL[state.lang] && SUB_LABEL[state.lang][seg]) || seg;
     return `<details class="sect sub"><summary>${esc(label)} <span class="cnt">${list.length}</span></summary>`
-      + `<div class="grid cards-grid">${list.map(setCardHtml).join("")}</div></details>`;
+      + `<div class="grid cards-grid">${list.map((s) => setCardHtml(s)).join("")}</div></details>`;
   }).join("");
 }
 
@@ -869,6 +912,30 @@ function renderAssembly() {
 
     // Zaw / kitguns: the progress-defining parts stay on the main grid, the
     // rest move into collapsible sub-sections (hidden while collapsed).
+    if (g.key === "sentinel") {
+      // Companions split into collapsible sub-tabs by family.
+      const groups = [
+        ["sentinels", "sub_sentinels", ""],
+        ["kubrow", "sub_kubrow", "note_incub"],
+        ["kavats", "sub_kavats", "note_incub"],
+        ["charger", "sub_charger", "note_incub"],
+        ["moa", "sub_moa", "note_legs"],
+        ["hound", "sub_hound", "note_sisters"],
+        ["gear", "sub_gear", "note_shared"],
+        ["reviv", "sub_reviv", "note_reviv"],
+      ];
+      let body = "";
+      for (const [key, labelKey, noteKey] of groups) {
+        const list = sets.filter((s) => petGroup(s) === key);
+        if (!list.length) continue;
+        list.sort(rankSort);
+        body += `<details class="sect sub"><summary>${esc(t(labelKey))} <span class="cnt">${list.length}</span></summary>`
+          + `<div class="grid cards-grid">${list.map((s) => setCardHtml(s, noteKey)).join("")}</div></details>`;
+      }
+      html += sectionHtml(g.key, g.label, sets.length, body, state.cat !== "all");
+      continue;
+    }
+
     let mainSets = sets;
     const subs = [];
     if (g.key === "zaw" || g.key === "kitgun") {
@@ -889,7 +956,7 @@ function renderAssembly() {
     }
 
     const cards = mainSets
-      .map(setCardHtml)
+      .map((s) => setCardHtml(s))
       .join("");
     html += sectionHtml(g.key, g.label, sets.length, `<div class="grid cards-grid">${cards}</div>` + subsHtml(subs), state.cat !== "all");
     continue;
