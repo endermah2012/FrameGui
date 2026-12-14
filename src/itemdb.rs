@@ -130,6 +130,7 @@ pub enum CatalogClass {
     /// Modular kitgun components (handles / barrels / clips) — they live in
     /// the Misc DB with real crafting recipes.
     KitgunPart,
+    AmpPart,
 }
 
 /// One finished Warframe / weapon from the per-category DBs — used to show
@@ -288,6 +289,19 @@ impl ItemDb {
             let Ok(entries) = serde_json::from_str::<Vec<DbEntry>>(&text) else { continue };
             for entry in entries {
                 let Some(unique) = entry.unique_name else { continue };
+                // Catalysts are consumable upgrades, not collectible gear.
+                if unique.contains("Catalyst") {
+                    continue;
+                }
+                // Amp components also live in Misc.json; give them their own
+                // class so the Amp section can group prisms/scaffolds/braces.
+                let class = if class == Some(CatalogClass::KitgunPart)
+                    && unique.contains("/OperatorAmplifiers/")
+                {
+                    Some(CatalogClass::AmpPart)
+                } else {
+                    class
+                };
                 if let Some(c) = class {
                     if c != CatalogClass::Warframe {
                         class_by_unique.insert(unique.clone(), c);
@@ -312,6 +326,8 @@ impl ItemDb {
                             || (class == CatalogClass::KitgunPart
                                 && (unique.contains("/InfKitGun/")
                                     || unique.contains("/SUModular")))
+                            || (class == CatalogClass::AmpPart
+                                && unique.contains("/OperatorAmplifiers/"))
                             // Real weapons; kitgun-class Misc entries are
                             // handled by the clause above, not this one.
                             || (class != CatalogClass::KitgunPart

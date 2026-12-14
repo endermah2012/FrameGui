@@ -350,8 +350,8 @@ pub fn kind_of(item_type: &str) -> SetKind {
         } else if l.contains("/landingcraftrecipes/") || l.contains("/operatorarmour/") {
             // Ship parts and operator armour: craftable, but not weapons.
             SetKind::Other
-        } else if l.contains("/weapons/operator/") || l.contains("/operatoramps/") {
-            // Operator amps (Sirocco, Edun…): operator gear, not weapons.
+        } else if l.contains("/operatoramplifiers/") || l.contains("/operatoramps/") {
+            // Operator amps: prism/scaffold/brace gear, not weapons.
             SetKind::Amp
         } else if l.contains("/archwingrecipes/") || l.contains("/powersuits/archwing/") {
             // Archwing *frames* (jetpacks) and their recipes.
@@ -417,7 +417,7 @@ impl Group {
 }
 
 /// Canonical slot list for warframes: always the same five.
-pub const WARFRAME_SLOTS: &[&str] = &["Blueprint", "Neuroptics", "Chassis", "Systems", "Helmet"];
+pub const WARFRAME_SLOTS: &[&str] = &["Blueprint", "Neuroptics", "Chassis", "Systems"];
 pub const GUN_SLOTS: &[&str] = &["Blueprint", "Barrel", "Receiver", "Stock"];
 pub const MELEE_SLOTS: &[&str] = &["Blueprint", "Blade", "Handle"];
 
@@ -655,7 +655,7 @@ mod tests {
         assert_eq!(ash.kind, SetKind::Warframe);
         assert!(!ash.owned);
         let tokens: Vec<&str> = ash.parts.iter().map(|p| p.token.as_str()).collect();
-        assert_eq!(tokens, ["Blueprint", "Neuroptics", "Chassis", "Systems", "Helmet"]);
+        assert_eq!(tokens, ["Blueprint", "Neuroptics", "Chassis", "Systems"]);
         let bp = ash.parts.iter().find(|p| p.token == "Blueprint").unwrap();
         assert_eq!(bp.state, PartState::Owned); // main blueprint counts as owned BP
         let sys = ash.parts.iter().find(|p| p.token == "Systems").unwrap();

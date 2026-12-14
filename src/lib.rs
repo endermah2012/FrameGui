@@ -95,6 +95,7 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport, xp_history: &std::collect
                         // Unreachable for weapon-kind sets; keeps the match total.
                         itemdb::CatalogClass::Sentinel | itemdb::CatalogClass::Pet => "melee",
                         itemdb::CatalogClass::KitgunPart => "melee",
+                        itemdb::CatalogClass::AmpPart => "melee",
                     })
                     .map(str::to_string)
                     .or_else(|| class_from_path(&u));
@@ -204,17 +205,52 @@ fn rename_internal_sets(asm: &mut assembly::AssemblyReport) {
                 continue;
             }
         }
-        match s.stem.as_str() {
-            "ThanotechPart" => {
-                s.name = "Bone Widow Parts".to_string();
-                s.name_ru = Some("Костяная Вдова: детали".to_string());
-            }
-            "NecromechPart" => {
-                s.name = "Voidrig Parts".to_string();
-                s.name_ru = Some("Войдриг: детали".to_string());
-            }
-            _ => {}
+    }
+}
+
+/// DE's internal files name the warframe neuroptics part "*HelmetComponent"
+/// (2016 hotfix: helmet blueprints were relabelled Neuroptics in-game). Fold
+/// the Helmet slot into Neuroptics so every frame shows its four real parts;
+/// if a real Neuroptics slot exists too, merge the owned state into it.
+fn normalize_warframe_slots(asm: &mut assembly::AssemblyReport) {
+    fn rank(p: &assembly::PartSlot) -> u8 {
+        match p.state {
+            assembly::PartState::Owned => 2,
+            assembly::PartState::Blueprint => 1,
+            assembly::PartState::Missing => 0,
         }
+    }
+    for s in asm.sets.iter_mut() {
+        if s.kind != assembly::SetKind::Warframe {
+            continue;
+        }
+        let mut kept: Vec<assembly::PartSlot> = Vec::with_capacity(s.parts.len());
+        let mut neuro_slot: Option<usize> = None;
+        for p in s.parts.drain(..) {
+            if p.token == "Neuroptics" {
+                neuro_slot = Some(kept.len());
+                kept.push(p);
+                continue;
+            }
+            if p.token == "Helmet" {
+                match neuro_slot {
+                    Some(i) => {
+                        if rank(&p) > rank(&kept[i]) {
+                            kept[i].state = p.state;
+                        }
+                    }
+                    None => {
+                        let mut p = p;
+                        p.token = "Neuroptics".to_string();
+                        neuro_slot = Some(kept.len());
+                        kept.push(p);
+                    }
+                }
+                continue;
+            }
+            kept.push(p);
+        }
+        s.parts = kept;
     }
 }
 
@@ -357,21 +393,27 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::Sentinel => SetKind::Sentinel,
             CatalogClass::Pet => SetKind::Pet,
             CatalogClass::KitgunPart => SetKind::Kitgun,
+            CatalogClass::AmpPart => SetKind::Amp,
             _ => assembly::kind_of(&e.unique_name),
         };
         let mut weapon_class = match e.class {
             CatalogClass::Warframe | CatalogClass::Archwing => None,
             CatalogClass::Sentinel | CatalogClass::Pet | CatalogClass::KitgunPart => None,
+            CatalogClass::AmpPart => None,
             CatalogClass::Primary => Some("primary".to_string()),
             CatalogClass::Secondary => Some("secondary".to_string()),
             CatalogClass::Melee => Some("melee".to_string()),
             CatalogClass::ArchGun => Some("archgun".to_string()),
             CatalogClass::ArchMelee => Some("archmelee".to_string()),
         };
-        // Operator gear (Sirocco & co.) is mislisted in some weapon DBs —
-        // the game path is authoritative: amps never belong to the weapon
-        // sections.
-        if e.unique_name.to_lowercase().contains("/operator/") {
+        // Operator gear (amps) is mislisted in some weapon DBs — the game
+        // path is authoritative. Drifter's own pistol/melee are real
+        // weapons though, so their paths are excluded.
+        let lu = e.unique_name.to_lowercase();
+        if lu.contains("/operator/")
+            && !lu.contains("/operator/pistols/")
+            && !lu.contains("/operator/melee/")
+        {
             kind = SetKind::Amp;
             weapon_class = None;
         }
@@ -721,8 +763,18 @@ pub fn load_state(cache_path: Option<&str>, key_hex: &str, iv_hex: &str) -> Resu
     enrich_sets(&mut asm, &inventory.xp_history);
     mark_alias_owned(&mut asm, &inventory);
     add_owned_only_sets(&mut asm, &inventory);
+    normalize_warframe_slots(&mut asm);
+    // Legacy quest stubs (Chroma beacons), catalysts and necramech
+    // intermediate part groups are not collectible sets worth a card.
+    asm.sets.retain(|s| {
+        !s.stem.starts_with("ChromaBeacon")
+            && !s.stem.contains("Catalyst")
+            && s.stem != "ThanotechPart"
+            && s.stem != "NecromechPart"
+    });
     rename_internal_sets(&mut asm);
     dedupe_sets(&mut asm);
+    normalize_warframe_slots(&mut asm);
     Ok(GameState {
         inventory,
         assembly: asm,

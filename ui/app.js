@@ -750,7 +750,8 @@ function masteryInfo(itemType, category, xp) {
   const ty = norm(itemType);
   const necro = category === "Robots" || ty.includes("mechsuit") || ty.includes("necramech");
   const frame = FRAME_LIKE.has(category) ||
-    (category === "Archwing" && (ty.includes("spacesuit") || ty.includes("/archwingsuits")));
+    (category === "Archwing" && (ty.includes("spacesuit") || ty.includes("/archwingsuits")
+      || ty.includes("jetpack") || ty.includes("/powersuits/archwing/")));
   const points = frame ? 200 : 100;
   const curve = frame ? 1000 : 500;
   const over = necro ? OVERLEVEL_NECH : overLevelTable(itemType, frame);
@@ -921,25 +922,37 @@ function modularSub(s) {
   if (m) return m[1];
   m = ty.match(/InfKitGun\/([A-Za-z]+)\//);
   if (m) return m[1];
+  m = ty.match(/OperatorAmplifiers\/(?:Set\d+\/)?(Barrel|Chassis|Grip)\//);
+  if (m) return m[1] === "Barrel" ? "Prisms" : m[1] === "Chassis" ? "Scaffolds" : "Braces";
+  m = ty.match(/OperatorAmplifiers\/SentTrainingAmplifier\/SentAmpTraining(Barrel|Chassis|Grip)$/);
+  if (m) return m[1] === "Barrel" ? "Prisms" : m[1] === "Chassis" ? "Scaffolds" : "Braces";
+  // Training amp parts have no class segment in the path — fall back to names.
+  const nm = `${s.nameRu || ""} ${s.name || ""}`;
+  if (/prism|призм/i.test(nm)) return "Prisms";
+  if (/scaffold|каркас/i.test(nm)) return "Scaffolds";
+  if (/brace|рукоять/i.test(nm)) return "Braces";
   m = ty.match(/SUModular(?:Primary|Secondary)Set1\/(Barrels?|Handles?|Clips?)\//);
   // Normalise singular path segments (Barrel/Handle/Clip) to the plural
   // group names used by the Infested set, so both vendors share sub-tabs.
   return m ? (m[1].endsWith("s") ? m[1] : m[1] + "s") : "";
 }
 const SUB_LABEL = {
-  ru: { Tip: "Наконечники", Handle: "Рукояти", Balance: "Балансиры", Barrels: "Стволы", Clips: "Магазины", Handles: "Рукояти" },
-  en: { Tip: "Tips", Handle: "Handles", Balance: "Balancers", Barrels: "Barrels", Clips: "Clips", Handles: "Handles" },
+  ru: { Tip: "Наконечники", Handle: "Рукояти", Balance: "Балансиры", Barrels: "Стволы", Clips: "Магазины", Handles: "Рукояти",
+    Prisms: "Призмы", Scaffolds: "Каркасы", Braces: "Рукояти" },
+  en: { Tip: "Tips", Handle: "Handles", Balance: "Balancers", Barrels: "Barrels", Clips: "Clips", Handles: "Handles",
+    Prisms: "Prisms", Scaffolds: "Scaffolds", Braces: "Braces" },
 };
 
 function setCardHtml(s, noteKey, hideBadge) {
         // "Prime" is already part of the name — no separate badge.
         // Owned sets also show whether the item itself is mastered.
         let masteryBadge = "";
-        if (s.owned && s.ownedItemType && s.xp != null) {
+        if (s.owned && s.ownedItemType) {
           const mi = masteryInfo(
             s.ownedItemType,
-            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets" : "",
-            s.xp);
+            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets"
+              : s.kind === "robot" ? "Robots" : s.kind === "archwing" ? "Archwing" : "",
+            s.xp ?? 0);
           masteryBadge = mi.maxed
             ? `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`
             : `<span class="badge mastery-b" title="${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${mi.rank}/${mi.cap}</span>`;
@@ -1125,8 +1138,8 @@ function renderAssembly() {
 
     let mainSets = sets;
     const subs = [];
-    if (g.key === "zaw" || g.key === "kitgun") {
-      const mainSeg = g.key === "zaw" ? "Tip" : "Barrels";
+    if (g.key === "zaw" || g.key === "kitgun" || g.key === "amp") {
+      const mainSeg = g.key === "zaw" ? "Tip" : g.key === "amp" ? "Prisms" : "Barrels";
       mainSets = sets.filter((s) => modularSub(s) === mainSeg);
       const bySub = new Map();
       for (const s of sets) {
