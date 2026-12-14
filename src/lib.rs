@@ -225,29 +225,66 @@ pub fn dedupe_sets(asm: &mut assembly::AssemblyReport) {
         }
         format!("{}|{}", norm_key(&s.name), s.prime)
     };
+    let keys: Vec<String> = asm.sets.iter().map(key_of).collect();
     let mut best: std::collections::HashMap<String, (usize, u8)> =
         std::collections::HashMap::new();
     for (i, s) in asm.sets.iter().enumerate() {
-        let k = key_of(s);
+        let k = &keys[i];
         let prio = u8::from(s.owned) * 2 + u8::from(cat_names.contains(&norm_key(&s.name)));
-        match best.get(&k) {
+        match best.get(k) {
             None => {
-                best.insert(k, (i, prio));
+                best.insert(k.clone(), (i, prio));
             }
             Some((_, bp)) if prio > *bp => {
-                best.insert(k, (i, prio));
+                best.insert(k.clone(), (i, prio));
             }
             Some(_) => {}
         }
     }
-    let keep: std::collections::HashSet<usize> = best.into_values().map(|(i, _)| i).collect();
-    let mut out: Vec<assembly::AssemblySet> = Vec::new();
+    let retained: std::collections::HashMap<String, usize> =
+        best.into_iter().map(|(k, (i, _))| (k, i)).collect();
+    let keep: std::collections::HashSet<usize> = retained.values().copied().collect();
+    let mut slots: Vec<Option<assembly::AssemblySet>> =
+        (0..asm.sets.len()).map(|_| None).collect();
+    let mut dropped: Vec<(String, assembly::AssemblySet)> = Vec::new();
     for (i, s) in std::mem::take(&mut asm.sets).into_iter().enumerate() {
         if keep.contains(&i) {
-            out.push(s);
+            slots[i] = Some(s);
+        } else {
+            dropped.push((keys[i].clone(), s));
         }
     }
-    asm.sets = out;
+    // Dropped duplicates: merge their slots and resources into the
+    // retained twin instead of losing them. Inventory-driven sets
+    // carry no resources and only observed slots, so without this
+    // merge the catalog card's recipe would vanish.
+    for (k, s) in dropped {
+        let Some(&ki) = retained.get(&k) else { continue };
+        let Some(ex) = slots[ki].as_mut() else { continue };
+        for p in s.parts {
+            match ex.parts.iter_mut().find(|x| x.token == p.token) {
+                None => ex.parts.push(p),
+                Some(x) => {
+                    if x.state == assembly::PartState::Missing
+                        && p.state != assembly::PartState::Missing
+                    {
+                        x.state = p.state;
+                        x.count = p.count;
+                        if x.item_type.is_none() {
+                            x.item_type = p.item_type;
+                        }
+                    }
+                }
+            }
+        }
+        for r in s.resources {
+            if !ex.resources.iter().any(|x| x.item_type == r.item_type) {
+                ex.resources.push(r);
+            }
+        }
+        ex.craftable = ex.craftable || s.craftable;
+    }
+    asm.sets = slots.into_iter().flatten().collect();
 }
 
 pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
