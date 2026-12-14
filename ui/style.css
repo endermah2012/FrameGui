@@ -370,6 +370,26 @@ img.ico, .item .ico, .item .ico-missing {
 .sect.sub[open] > summary::before { content: "▾ "; }
 .sect.sub[open] > summary { color: var(--text); }
 .sect.sub .grid { padding: 0 10px 10px; }
+
+/* Assembly sort preset select + filter toggles. */
+.sortbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 8px 0 4px;
+}
+.sortbar select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.chip.tog { opacity: 0.7; }
+.chip.tog.on { opacity: 1; }
+.badge svg { vertical-align: -1px; }
 .junk-list li .qty.src { margin-left: 6px; color: var(--muted); font-size: 12px; }
 .parts li .pm { width: 14px; text-align: center; }
 .parts li.p-missing { color: var(--muted); opacity: 0.55; }

@@ -164,6 +164,8 @@ const EXCLUDED_FRAMES: &[&str] = &[
 /// in the catalog — the internal card is dropped when the real one is there.
 const INTERNAL_TO_REAL: &[(&str, &str)] = &[
     ("ranger", "Ivara"),
+    // The unreleased duo frame ships two placeholder suits; only one card.
+    ("orionsirius", "Sirius Orion"),
     ("necro", "Nekros"),
     ("duelistpistols", "Aksondol"),
     ("supportarchwing", "Amesha"),

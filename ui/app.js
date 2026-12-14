@@ -119,8 +119,16 @@ const I18N = {
     baro_leaves: "убытие через {t}",
     baro_absent: "Baro Ki'Teer сейчас не в доке",
     baro_arrives: "прибудет через {t}",
-    parts_count: "{n}/{m} деталей",
+    parts_count: "деталей {n}/{m}",
     m_rank: "Ранг {r}/{max}",
+    sort_prio: "Приоритет",
+    sort_name_asc: "Имя А→Я",
+    sort_name_desc: "Имя Я→А",
+    sort_parts_more: "Больше деталей",
+    sort_parts_less: "Меньше деталей",
+    tog_mastered: "Скрыть освоенные",
+    tog_nocraft: "Скрыть без крафта",
+    tog_zero: "Скрыть без деталей",
     m_left: "осталось {n} {u}",
     m_unit: "ОМ",
     m_mastered: "Освоено",
@@ -247,6 +255,14 @@ const I18N = {
     baro_arrives: "arrives in {t}",
     parts_count: "{n}/{m} parts",
     m_rank: "Rank {r}/{max}",
+    sort_prio: "Priority",
+    sort_name_asc: "Name A→Z",
+    sort_name_desc: "Name Z→A",
+    sort_parts_more: "More parts",
+    sort_parts_less: "Fewer parts",
+    tog_mastered: "Hide mastered",
+    tog_nocraft: "Hide non-craft",
+    tog_zero: "Hide no parts",
     m_left: "{n} {u} left",
     m_unit: "MP",
     m_mastered: "Mastered",
@@ -333,10 +349,27 @@ const state = {
   cat: "all",         // active category chip per tab
   primeOnly: false,
   query: "",
+  sort: "prio",       // assembly sort preset
+  togs: { mastered: false, nocraft: false, zero: false },
   lang: localStorage.getItem(LANG_KEY) || "ru",
   cacheInfo: null,
   meta: {},           // itemType -> { name, ru, pic }
 };
+{
+  const st = loadSettings();
+  state.sort = st.sort || "prio";
+  state.togs = Object.assign(
+    { mastered: false, nocraft: false, zero: false },
+    st.togs);
+}
+
+// Persist the assembly sort preset and filter toggles.
+function persistAssemblyPrefs() {
+  saveSettings(Object.assign(loadSettings(), {
+    sort: state.sort,
+    togs: state.togs,
+  }));
+}
 
 // ---------- helpers ----------
 
@@ -771,18 +804,61 @@ const bpParts = (s) => (s.parts || []).filter((p) => p.state === "blueprint").le
 // CSS class per slot state (missing / blueprint-only / owned).
 const stateClass = { owned: "p-owned", blueprint: "p-bp", missing: "p-missing" };
 
-// Sort: mastered/owned first, then missing craftable, non-craftable last.
+// Backpack icon for the «in inventory» badge (compact, no words).
+const BAG_SVG = '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M10 2h4a3 3 0 0 1 3 3v1h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h1V5a3 3 0 0 1 3-3zm0 4h4V5a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v1z"/></svg>';
+
+// Priority layers (user-defined):
+//  0 owned (in inventory) — top;
+//  1 craftable from physical parts (blueprint + parts + forma/cells);
+//  2 craftable from blueprint + resources only — lower;
+//  3 no crafting at all (drops / shops);
+//  4 mastered but gone from inventory — very bottom.
 function rankOf(s) {
-  return s.owned ? (s.xp != null && s.xp > 0 ? 0 : 1)
-    : s.masteredXp != null ? (s.craftable === false ? 4 : 2)
-    : s.craftable === false ? 5
-    : 3;
+  if (s.owned) return 0;
+  if (s.masteredXp != null) return 4;
+  if (s.craftable === false) return 3;
+  const phys = (s.parts || []).some((p) => p.token !== "Blueprint");
+  return phys ? 1 : 2;
 }
 function rankSort(a, b) {
   return rankOf(a) - rankOf(b) ||
     ownedParts(b) - ownedParts(a) ||
     bpParts(b) - bpParts(a) ||
     norm(setLabel(a)).localeCompare(norm(setLabel(b)));
+}
+// Active sort preset for the assembly tab.
+function sortFn() {
+  switch (state.sort) {
+    case "name-asc":
+      return (a, b) => norm(setLabel(a)).localeCompare(norm(setLabel(b)));
+    case "name-desc":
+      return (a, b) => norm(setLabel(b)).localeCompare(norm(setLabel(a)));
+    case "parts-more":
+      return (a, b) => ownedParts(b) - ownedParts(a) || rankSort(a, b);
+    case "parts-less":
+      return (a, b) => ownedParts(a) - ownedParts(b) || rankSort(a, b);
+    default:
+      return rankSort;
+  }
+}
+// Sort preset select + filter toggles above the section list.
+function sortBarHtml() {
+  const opts = [
+    ["prio", "sort_prio"],
+    ["name-asc", "sort_name_asc"],
+    ["name-desc", "sort_name_desc"],
+    ["parts-more", "sort_parts_more"],
+    ["parts-less", "sort_parts_less"],
+  ].map(([v, k]) =>
+    `<option value="${v}"${state.sort === v ? " selected" : ""}>${esc(t(k))}</option>`
+  ).join("");
+  const tog = (k, label) =>
+    `<button class="chip tog ${state.togs[k] ? "on" : ""}" data-tog="${k}">${esc(t(label))}</button>`;
+  return `<div class="sortbar"><select data-sort aria-label="sort">${opts}</select>`
+    + tog("mastered", "tog_mastered")
+    + tog("nocraft", "tog_nocraft")
+    + tog("zero", "tog_zero")
+    + `</div>`;
 }
 
 // Companion family from the localized name — drives the companion sub-tabs
@@ -837,8 +913,8 @@ function setCardHtml(s, noteKey, hideBadge) {
             s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets" : "",
             s.xp);
           masteryBadge = mi.maxed
-            ? `<span class="badge ok">✓ ${esc(t("m_mastered"))}</span>`
-            : `<span class="badge mastery-b" title="${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))}</span>`;
+            ? `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`
+            : `<span class="badge mastery-b" title="${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${mi.rank}/${mi.cap}</span>`;
         } else if (!s.owned && s.masteredXp != null) {
           // Crafted and levelled in the past, gone from inventory now.
           const mi = masteryInfo(
@@ -846,17 +922,19 @@ function setCardHtml(s, noteKey, hideBadge) {
             s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "robot" ? "Robots" : "",
             s.masteredXp);
           masteryBadge = mi.maxed
-            ? `<span class="badge ok">✓ ${esc(t("m_mastered"))}</span>`
-            : `<span class="badge mastery-b" title="${esc(t("m_past", { r: mi.rank, max: mi.cap }))}">${esc(t("m_rank", { r: mi.rank, max: mi.cap }))}</span>`;
+            ? `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`
+            : `<span class="badge mastery-b" title="${esc(t("m_past", { r: mi.rank, max: mi.cap }))}">${mi.rank}/${mi.cap}</span>`;
         }
         const badges = [
-          s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
+          s.owned ? `<span class="badge ok" title="${esc(t("badge_owned"))}">${BAG_SVG}</span>` : "",
           masteryBadge,
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
           !s.owned && s.craftable === false && !hideBadge
             ? `<span class="badge nocraft">${esc(t("badge_nocraft"))}</span>`
             : "",
-          !s.owned && s.parts?.length ? `<span class="badge">${esc(t("parts_count", { n: ownedParts(s), m: s.parts.length }))}</span>` : "",
+          !s.owned && s.parts?.length
+            ? `<span class="badge" title="${esc(t("parts_count", { n: ownedParts(s), m: s.parts.length }))}">${ownedParts(s)}/${s.parts.length}</span>`
+            : "",
         ].join("");
         const parts = s.parts
           .map((p) => {
@@ -927,16 +1005,20 @@ function renderAssembly() {
   const chips = [{ key: "all", label: t("sec_all") }]
     .concat(groups.map((g) => ({ key: g.key, label: g.label })));
 
-  let html = chipsHtml(chips, state.cat);
+  let html = chipsHtml(chips, state.cat) + sortBarHtml();
 
+  const sorter = sortFn();
   for (const g of groups) {
     if (state.cat !== "all" && state.cat !== g.key) continue;
     const sets = asm.sets
       .filter(g.test)
       .filter((s) => !state.primeOnly || s.prime)
-      .filter((s) => !q || setNameMatches(s, q));
+      .filter((s) => !q || setNameMatches(s, q))
+      .filter((s) => !state.togs.mastered || s.masteredXp == null)
+      .filter((s) => !state.togs.nocraft || s.craftable !== false)
+      .filter((s) => !state.togs.zero || ownedParts(s) > 0);
     if (!sets.length) continue;
-    sets.sort(rankSort);
+    sets.sort(sorter);
     shown += sets.length;
 
     // Zaw / kitguns: the progress-defining parts stay on the main grid, the
@@ -962,7 +1044,7 @@ function renderAssembly() {
       for (const [key, labelKey, noteKey] of groups) {
         const list = sets.filter((s) => petGroup(s) === key);
         if (!list.length) continue;
-        list.sort(rankSort);
+        list.sort(sorter);
         let inner = "";
         if (key === "moa" || key === "hound") {
           // Models on the main grid, every other part class in its own
@@ -1024,7 +1106,7 @@ function renderAssembly() {
         }
       }
       for (const [seg, list] of bySub) {
-        list.sort(rankSort);
+        list.sort(sorter);
         subs.push([seg, list]);
       }
     }
@@ -1041,6 +1123,21 @@ function renderAssembly() {
   }
   page.innerHTML = html;
   wireChips(page);
+  const sortSel = page.querySelector("[data-sort]");
+  if (sortSel) {
+    sortSel.addEventListener("change", () => {
+      state.sort = sortSel.value;
+      persistAssemblyPrefs();
+      renderAll();
+    });
+  }
+  page.querySelectorAll("[data-tog]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const k = b.dataset.tog;
+      state.togs[k] = !state.togs[k];
+      persistAssemblyPrefs();
+      renderAll();
+    }));
   $("#counter").textContent = shown ? t("sets_count", { n: shown }) : "";
 }
 
