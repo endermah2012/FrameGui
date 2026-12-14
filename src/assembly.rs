@@ -232,20 +232,10 @@ pub struct Classified {
 
 /// Sentinel-weapon parts (Cerebrum / weapon Systems under `/WeaponParts/`)
 /// are not tracked at all: they level with their companion by design.
-fn is_sentinel_weapon_part(item_type: &str) -> bool {
-    if !item_type.contains("/WeaponParts/") {
-        return false;
-    }
-    let seg = item_type.rsplit('/').next().unwrap_or("");
-    seg.ends_with("Cerebrum") || seg.ends_with("Systems")
-}
 
 /// Turn a game item type into a `Classified`, or None if the type is not a
 /// recognizable part / blueprint.
 pub fn classify(item_type: &str) -> Option<Classified> {
-    if is_sentinel_weapon_part(item_type) {
-        return None;
-    }
     let is_part = item_type.contains("/WeaponParts/")
         || item_type.contains("/WarframeRecipes/")
         || item_type.contains("/ArchwingRecipes/")
@@ -334,12 +324,20 @@ fn pretty_name(stem: &str, prime: bool) -> String {
 }
 
 /// Classify a kind from the item type path.
+/// Sentinel suit parts (Carapace/Cerebrum/Systems) live under
+/// `/WeaponParts/` — they belong to the sentinel set, never to weapons.
+fn is_sentinel_suit_part(item_type: &str) -> bool {
+    if !item_type.contains("/WeaponParts/") {
+        return false;
+    }
+    let seg = item_type.rsplit('/').next().unwrap_or("");
+    seg.ends_with("Cerebrum") || seg.ends_with("Carapace") || seg.ends_with("Systems")
+}
+
 pub fn kind_of(item_type: &str) -> SetKind {
     if item_type.contains("/WarframeRecipes/") {
         SetKind::Warframe
-    } else if item_type.to_lowercase().contains("sentinel")
-        || item_type.contains("Cerebrum")
-    {
+    } else if item_type.to_lowercase().contains("sentinel") || is_sentinel_suit_part(item_type) {
         SetKind::Sentinel
     } else {
         let l = item_type.to_lowercase();
@@ -466,7 +464,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
     let mut others: std::collections::BTreeMap<String, OtherItem> =
         std::collections::BTreeMap::new();
     let mut other_rec = |item_type: &str, count: i64| {
-        if !item_type.starts_with("/Lotus/Types/Recipes/") || is_sentinel_weapon_part(item_type) {
+        if !item_type.starts_with("/Lotus/Types/Recipes/") {
             return;
         }
         // Only things classify() rejects land here; unreleased/internal
@@ -709,5 +707,21 @@ mod tests {
         let cronus = report.sets.iter().find(|s| s.name == "Cronus").unwrap();
         assert!(!cronus.owned);
         assert!(!cronus.can_build);
+    }
+}
+#[cfg(test)]
+mod prime_part_tests {
+    use super::classify;
+
+    #[test]
+    fn prime_sentinel_parts_are_slots() {
+        for p in [
+            "/Lotus/Types/Recipes/Weapons/WeaponParts/PrimeCarrierCarapace",
+            "/Lotus/Types/Recipes/Weapons/WeaponParts/PrimeCarrierCerebrum",
+            "/Lotus/Types/Recipes/Weapons/WeaponParts/PrimeCarrierSystems",
+        ] {
+            let c = classify(p).unwrap_or_else(|| panic!("{p} not classified"));
+            assert!(c.slot.is_some(), "{p} has no slot");
+        }
     }
 }

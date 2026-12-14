@@ -265,7 +265,7 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
     for e in itemdb::catalog() {
         let prime = e.name.to_lowercase().contains("prime");
         let key = norm_key(&e.name);
-        if key.is_empty() || !added_names.insert(key.clone()) || covered.contains(&key) {
+        if key.is_empty() || !added_names.insert(key.clone()) {
             continue;
         }
         if e.class == CatalogClass::Warframe && EXCLUDED_FRAMES.contains(&e.name.as_str()) {
@@ -395,6 +395,28 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         }
 
         let stem = e.name.trim_end_matches(" Prime").to_string();
+        // An inventory-driven set for the same finished item may already
+        // exist (owned parts observed). Merge the catalog slots into it
+        // instead of skipping the entry and losing the blueprint row.
+        if covered.contains(&key) {
+            let base = stem.replace("Prime", "");
+            if let Some(ex) = asm.sets.iter_mut().find(|s| {
+                s.prime == prime && s.kind == kind && s.stem.replace("Prime", "") == base
+            }) {
+                for p in parts {
+                    if !ex.parts.iter().any(|x| x.token == p.token) {
+                        ex.parts.push(p);
+                    }
+                }
+                for r in resources {
+                    if !ex.resources.iter().any(|x| x.item_type == r.item_type) {
+                        ex.resources.push(r);
+                    }
+                }
+                ex.craftable = ex.craftable || craftable;
+                continue;
+            }
+        }
         asm.sets.push(assembly::AssemblySet {
             kind,
             name: e.name.clone(),

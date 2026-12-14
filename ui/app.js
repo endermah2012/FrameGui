@@ -97,11 +97,18 @@ const I18N = {
     sub_hound: "Гончая",
     sub_gear: "Снаряжение МОА и Гончей",
     sub_reviv: "Вульпафила и Придазит",
+    sub_cores: "Ядра",
+    sub_gyros: "Гироскопы",
+    sub_brackets: "Кронштейны",
+    sub_stabilizers: "Стабилизаторы",
+    sub_mutagens: "Мутагены",
+    sub_antigens: "Антигены",
     note_incub: "Выращивается в инкубаторе",
+    note_khora: "Поставляется с варфреймом Кхора",
+    note_baro: "Покупается у Баро Ки'Тир готовым",
     note_reviv: "Поймать в Камбион-Дрифте, ревивификация у Сона",
     note_sisters: "Дроп с Сестёр Парвос, сборка у Legs",
     note_legs: "Чертежи у Legs в Фортуне",
-    note_shared: "Общая деталь для МОА и Гончей",
     baro_wares: "Товары Baro Ki'Teer",
     cyc_title: "Циклы планет",
     ev_title: "События",
@@ -216,11 +223,18 @@ const I18N = {
     sub_hound: "Hound",
     sub_gear: "MOA & Hound Gear",
     sub_reviv: "Vulpaphyla & Predasite",
+    sub_cores: "Cores",
+    sub_gyros: "Gyros",
+    sub_brackets: "Brackets",
+    sub_stabilizers: "Stabilizers",
+    sub_mutagens: "Mutagens",
+    sub_antigens: "Antigens",
     note_incub: "Bred in an incubator",
+    note_khora: "Comes with the Khora Warframe",
+    note_baro: "Bought from Baro Ki'Teer (built)",
     note_reviv: "Catch in Cambion Drift, revivify at Son",
     note_sisters: "Drops from Sisters of Parvos, assembled at Legs",
     note_legs: "Blueprints from Legs in Fortuna",
-    note_shared: "Shared MOA/Hound part",
     baro_wares: "Baro Ki'Teer's Wares",
     cyc_title: "Planet cycles",
     ev_title: "Events",
@@ -775,15 +789,24 @@ function rankSort(a, b) {
 // (suits are tracked simply, gear and revivification components by craft).
 function petGroup(s) {
   const n = s.nameRu || s.name || "";
+  const ty = (s.parts[0] && s.parts[0].itemType) || (s.resources[0] && s.resources[0].itemType) || "";
   if (s.kind === "sentinel") return "sentinels";
   if (/кубрау|kubrow/i.test(n)) return "kubrow";
   if (/кават|kavat|венари|venari/i.test(n)) return "kavats";
   if (/инфестоид|charger/i.test(n)) return "charger";
-  if (/гончая|hound/i.test(n)) return "hound";
+  if (/гончая|hound/i.test(n) || /Zanuka/.test(ty)) return "hound";
   if (/мутаген|антиген|mutagen|antigen/i.test(n)) return "reviv";
   if (/вульпафила|придазит|vulpaphyla|predasite/i.test(n)) return "reviv";
-  if (/ядро|гироскоп|лапк|стабилизатор|кронштейн|core|gyro|bracket|stabiliz/i.test(n)) return "gear";
   return "moa";
+}
+// Which modular part class a companion gear card belongs to.
+function petPartClass(s) {
+  const n = (s.nameRu || s.name || "").toLowerCase();
+  if (/ядро|core/.test(n)) return "cores";
+  if (/гироскоп|gyro/.test(n)) return "gyros";
+  if (/лапк|кронштейн|bracket/.test(n)) return "brackets";
+  if (/стабилизатор|stabiliz/.test(n)) return "stabilizers";
+  return "models";
 }
 
 // Modular weapon component class from the game path (Tip/Handle/Balance for
@@ -793,14 +816,18 @@ function modularSub(s) {
   let m = ty.match(/ModularMelee01\/([A-Za-z]+)\//);
   if (m) return m[1];
   m = ty.match(/InfKitGun\/([A-Za-z]+)\//);
-  return m ? m[1] : "";
+  if (m) return m[1];
+  m = ty.match(/SUModular(?:Primary|Secondary)Set1\/(Barrels?|Handles?|Clips?)\//);
+  // Normalise singular path segments (Barrel/Handle/Clip) to the plural
+  // group names used by the Infested set, so both vendors share sub-tabs.
+  return m ? (m[1].endsWith("s") ? m[1] : m[1] + "s") : "";
 }
 const SUB_LABEL = {
   ru: { Tip: "Наконечники", Handle: "Рукояти", Balance: "Балансиры", Barrels: "Стволы", Clips: "Магазины", Handles: "Рукояти" },
   en: { Tip: "Tips", Handle: "Handles", Balance: "Balancers", Barrels: "Barrels", Clips: "Clips", Handles: "Handles" },
 };
 
-function setCardHtml(s, noteKey) {
+function setCardHtml(s, noteKey, hideBadge) {
         // "Prime" is already part of the name — no separate badge.
         // Owned sets also show whether the item itself is mastered.
         let masteryBadge = "";
@@ -826,7 +853,9 @@ function setCardHtml(s, noteKey) {
           s.owned ? `<span class="badge ok">${esc(t("badge_owned"))}</span>` : "",
           masteryBadge,
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
-          !s.owned && s.craftable === false ? `<span class="badge nocraft">${esc(t("badge_nocraft"))}</span>` : "",
+          !s.owned && s.craftable === false && !hideBadge
+            ? `<span class="badge nocraft">${esc(t("badge_nocraft"))}</span>`
+            : "",
           !s.owned && s.parts?.length ? `<span class="badge">${esc(t("parts_count", { n: ownedParts(s), m: s.parts.length }))}</span>` : "",
         ].join("");
         const parts = s.parts
@@ -921,16 +950,61 @@ function renderAssembly() {
         ["charger", "sub_charger", "note_incub"],
         ["moa", "sub_moa", "note_legs"],
         ["hound", "sub_hound", "note_sisters"],
-        ["gear", "sub_gear", "note_shared"],
         ["reviv", "sub_reviv", "note_reviv"],
       ];
+      const PART_I18N = {
+        cores: "sub_cores",
+        gyros: "sub_gyros",
+        brackets: "sub_brackets",
+        stabilizers: "sub_stabilizers",
+      };
       let body = "";
       for (const [key, labelKey, noteKey] of groups) {
         const list = sets.filter((s) => petGroup(s) === key);
         if (!list.length) continue;
         list.sort(rankSort);
-        body += `<details class="sect sub"><summary>${esc(t(labelKey))} <span class="cnt">${list.length}</span></summary>`
-          + `<div class="grid cards-grid">${list.map((s) => setCardHtml(s, noteKey)).join("")}</div></details>`;
+        let inner = "";
+        if (key === "moa" || key === "hound") {
+          // Models on the main grid, every other part class in its own
+          // collapsible sub-sub-tab.
+          const byPart = new Map();
+          for (const s of list) {
+            const c = petPartClass(s);
+            if (!byPart.has(c)) byPart.set(c, []);
+            byPart.get(c).push(s);
+          }
+          const models = byPart.get("models") || [];
+          inner = `<div class="grid cards-grid">${models.map((s) => setCardHtml(s, noteKey)).join("")}</div>`;
+          for (const c of ["cores", "gyros", "brackets", "stabilizers"]) {
+            const l2 = byPart.get(c);
+            if (!l2 || !l2.length) continue;
+            inner += `<details class="sect sub"><summary>${esc(t(PART_I18N[c]))} <span class="cnt">${l2.length}</span></summary>`
+              + `<div class="grid cards-grid">${l2.map((s) => setCardHtml(s, noteKey)).join("")}</div></details>`;
+          }
+        } else if (key === "reviv") {
+          // Subspecies pets on the main grid (revivification is their
+          // "craft"), mutagens and antigens in sub-sub-tabs.
+          const nm = (s) => s.nameRu || s.name || "";
+          const pets = list.filter((s) => !/мутаген|антиген|mutagen|antigen/i.test(nm(s)));
+          const muts = list.filter((s) => /мутаген|mutagen/i.test(nm(s)));
+          const ants = list.filter((s) => /антиген|antigen/i.test(nm(s)));
+          inner = `<div class="grid cards-grid">${pets.map((s) => setCardHtml(s, noteKey, true)).join("")}</div>`;
+          for (const [lbl, l2] of [["sub_mutagens", muts], ["sub_antigens", ants]]) {
+            if (!l2.length) continue;
+            inner += `<details class="sect sub"><summary>${esc(t(lbl))} <span class="cnt">${l2.length}</span></summary>`
+              + `<div class="grid cards-grid">${l2.map((s) => setCardHtml(s, "")).join("")}</div></details>`;
+          }
+        } else {
+          inner = `<div class="grid cards-grid">${list
+            .map((s) => {
+              let nk = noteKey;
+              if (key === "kavats" && /венари|venari/i.test(s.nameRu || s.name || "")) nk = "note_khora";
+              if (key === "sentinels" && /prisma|призма/i.test(s.nameRu || s.name || "")) nk = "note_baro";
+              return setCardHtml(s, nk);
+            })
+            .join("")}</div>`;
+        }
+        body += `<details class="sect sub"><summary>${esc(t(labelKey))} <span class="cnt">${list.length}</span></summary>${inner}</details>`;
       }
       html += sectionHtml(g.key, g.label, sets.length, body, state.cat !== "all");
       continue;
