@@ -458,3 +458,12 @@ details.sect > .sect-body { padding: 4px 14px 14px; }
 }
 .lang-buttons { display: flex; gap: 8px; }
 .lang-buttons .ghost { opacity: .55; }
+
+/* Dedicated mastery level page */
+.lvlist { display: flex; flex-direction: column; gap: 2px; }
+.lvrow {
+  display: flex; align-items: center; gap: 10px; padding: 5px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, .06); font-size: 13px;
+}
+.lvrow .lvname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvrow .lvcat { color: #8a8f98; font-size: 11px; min-width: 120px; }

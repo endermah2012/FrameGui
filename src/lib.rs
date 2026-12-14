@@ -749,6 +749,11 @@ pub fn mark_alias_owned(asm: &mut assembly::AssemblyReport, inv: &model::Invento
         .iter()
         .filter_map(|e| e.item.item_type.as_deref().map(|t| (t, e.item.xp)))
         .collect();
+    let pol_by_type: std::collections::HashMap<&str, Option<u64>> = inv
+        .equipment
+        .iter()
+        .filter_map(|e| e.item.item_type.as_deref().map(|t| (t, e.item.polarized)))
+        .collect();
     for s in &mut asm.sets {
         if s.owned {
             continue;
@@ -760,6 +765,7 @@ pub fn mark_alias_owned(asm: &mut assembly::AssemblyReport, inv: &model::Invento
         s.owned = true;
         s.owned_item_type = Some(u.clone());
         s.xp = xp_by_type.get(u.as_str()).copied().flatten();
+        s.formas = pol_by_type.get(u.as_str()).copied().flatten().map(|v| v as u32);
     }
 }
 

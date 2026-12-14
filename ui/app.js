@@ -18,6 +18,8 @@ const I18N = {
   ru: {
     tab_inventory: "Инвентарь",
     tab_loadout: "Экипировка",
+    tab_levels: "Уровни",
+    badge_foundry: "В кузне",
     tab_assembly: "Собираемое",
     tab_junk: "Разное",
     tab_timers: "Таймеры",
@@ -153,6 +155,8 @@ const I18N = {
   en: {
     tab_inventory: "Inventory",
     tab_loadout: "Loadout",
+    tab_levels: "Levels",
+    badge_foundry: "In foundry",
     tab_assembly: "Assemblable",
     tab_junk: "Misc",
     tab_timers: "Timers",
@@ -752,7 +756,7 @@ function overLevelTable(itemType, frame) {
   return hit ? OVERLEVEL_WEAPON : null;
 }
 
-function masteryInfo(itemType, category, xp, formas) {
+function masteryInfo(itemType, category, xp, formas, max40) {
   const ty = norm(itemType);
   const necro = category === "Robots" || ty.includes("mechsuit") || ty.includes("necramech");
   const frame = FRAME_LIKE.has(category) ||
@@ -761,7 +765,7 @@ function masteryInfo(itemType, category, xp, formas) {
   const points = frame ? 200 : 100;
   const curve = frame ? 1000 : 500;
   const over = necro ? OVERLEVEL_NECH : overLevelTable(itemType, frame);
-  const cap = over ? 40 : frame ? 30 : 30 + 2 * Math.min(formas || 0, 5);
+  const cap = over ? 40 : frame ? 30 : max40 ? 30 + 2 * Math.min(formas || 0, 5) : 30;
   const cum = (n) => (over && n > 30 ? over[n - 31] : curve * n * n);
   let rank = 0;
   for (let n = 1; n <= cap; n++) {
@@ -963,24 +967,35 @@ function setCardHtml(s, noteKey, hideBadge) {
         // "Prime" is already part of the name — no separate badge.
         // Owned sets also show whether the item itself is mastered.
         let masteryBadge = "";
+        let rankBadge = "";
         if (s.owned && s.ownedItemType) {
           const cat = s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets"
             : s.kind === "robot" ? "Robots" : s.kind === "archwing" ? "Archwing" : "";
-          const mi = masteryInfo(s.ownedItemType, cat, s.xp ?? 0, s.formas);
-          // Historically mastered items stay mastered even after a Forma
-          // reset dropped the stored XP back to zero.
-          const miPast = (s.masteredXp ?? 0) > 0
-            ? masteryInfo(s.ownedItemType, cat, s.masteredXp, s.formas)
-            : mi;
-          masteryBadge = (mi.maxed || miPast.maxed)
-            ? `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`
-            : `<span class="badge mastery-b" title="${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${mi.rank}/${mi.cap}</span>`;
+          // Only Kuva/Coda/Dogmat weapons gain +2 max rank per Forma.
+          const max40 = /kuva|coda|dogmat/i.test(`${s.name} ${s.stem}`);
+          if (s.xp == null) {
+            // No XP row in the cache: the item is still in the foundry.
+            masteryBadge = `<span class="badge" title="${esc(t("badge_foundry"))}">${esc(t("badge_foundry"))}</span>`;
+          } else {
+            const mi = masteryInfo(s.ownedItemType, cat, s.xp, s.formas, max40);
+            // Historically mastered items stay mastered even after a Forma
+            // reset dropped the stored XP back to zero.
+            const miPast = (s.masteredXp ?? 0) > 0
+              ? masteryInfo(s.ownedItemType, cat, s.masteredXp, s.formas, max40)
+              : mi;
+            if (mi.maxed || miPast.maxed) {
+              masteryBadge = `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`;
+            }
+            // The rank stays visible; a maxed item shows just the number.
+            rankBadge = `<span class="badge mastery-b" title="${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${mi.maxed ? mi.rank : `${mi.rank}/${mi.cap}`}</span>`;
+          }
         } else if (!s.owned && s.masteredXp != null) {
           // Crafted and levelled in the past, gone from inventory now.
+          const max40 = /kuva|coda|dogmat/i.test(s.name);
           const mi = masteryInfo(
             s.name,
             s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "robot" ? "Robots" : "",
-            s.masteredXp);
+            s.masteredXp, s.formas, max40);
           masteryBadge = mi.maxed
             ? `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`
             : `<span class="badge mastery-b" title="${esc(t("m_past", { r: mi.rank, max: mi.cap }))}">${mi.rank}/${mi.cap}</span>`;
@@ -989,6 +1004,7 @@ function setCardHtml(s, noteKey, hideBadge) {
           s.owned ? `<span class="badge ok" title="${esc(t("badge_owned"))}">${BAG_SVG}</span>` : "",
           s.formas ? `<span class="badge" title="${esc(t("m_forma"))}">⬡${s.formas}</span>` : "",
           masteryBadge,
+          rankBadge,
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
           !s.owned && s.craftable === false && !hideBadge
             ? `<span class="badge nocraft">${esc(t("badge_nocraft"))}</span>`
@@ -1364,6 +1380,38 @@ function etaHtml(expiry, prefix) {
   return `<div class="eta ${eta.over ? "over" : ""}" data-exp="${esc(expiry)}" data-prefix="${esc(prefix ? prefix.key : "")}">${esc(text)}</div>`;
 }
 
+// Dedicated mastery page: current rank, forma and mastery of every owned
+// item, so the level is always visible even after a Forma reset.
+function renderLevels() {
+  const page = $("#tab-levels");
+  const inv = state.game?.inventory;
+  if (!inv) { page.innerHTML = `<div class="empty">${esc(t("cache_not_loaded"))}</div>`; return; }
+  const rows = [];
+  for (const e of inv.equipment || []) {
+    const it = e.item || e;
+    const ty = it.itemType || "";
+    if (!ty) continue;
+    const max40 = /kuva|coda|dogmat/i.test(ty);
+    const mi = masteryInfo(ty, e.category, it.xp ?? 0, it.polarized ?? 0, max40);
+    rows.push({ ty, cat: e.category, xp: it.xp, pol: it.polarized ?? 0, mi });
+  }
+  rows.sort((a, b) => (b.mi.rank - a.mi.rank) || a.ty.localeCompare(b.ty));
+  const html = rows.map((r) => {
+    const nm = nameFor(r.ty) || r.ty.split("/").pop();
+    const badges = [];
+    if (r.xp == null) {
+      badges.push(`<span class="badge" title="${esc(t("badge_foundry"))}">${esc(t("badge_foundry"))}</span>`);
+    } else {
+      badges.push(`<span class="badge mastery-b">${r.mi.maxed ? r.mi.rank : `${r.mi.rank}/${r.mi.cap}`}</span>`);
+      if (r.mi.maxed) badges.push(`<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`);
+    }
+    if (r.pol) badges.push(`<span class="badge" title="${esc(t("m_forma"))}">⬡${r.pol}</span>`);
+    return `<div class="lvrow"><span class="lvname">${esc(nm)}</span>`
+      + `<span class="lvcat">${esc(categoryLabel(r.cat))}</span>${badges.join("")}</div>`;
+  }).join("");
+  page.innerHTML = `<div class="lvlist">${html}</div>`;
+}
+
 function renderTimers() {
   const ws = state.worldstate;
   const page = $("#tab-timers");
@@ -1526,6 +1574,7 @@ function renderAll() {
   else if (state.tab === "assembly") renderAssembly();
   else if (state.tab === "junk") renderJunk();
   else if (state.tab === "timers") renderTimers();
+  else if (state.tab === "levels") renderLevels();
 }
 
 document.querySelectorAll(".tab").forEach((btn) => {
