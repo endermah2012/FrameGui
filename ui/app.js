@@ -316,6 +316,10 @@ const PART_LABELS = {
     Rivet: "Заклёпка", Carapace: "Панцирь",
   },
   en: {
+    Blueprint: "Blueprint", Neuroptics: "Neuroptics", Chassis: "Chassis",
+    Systems: "Systems", Helmet: "Helmet", Barrel: "Barrel", Receiver: "Receiver",
+    Stock: "Stock", Blade: "Blade", Handle: "Handle", Link: "Link",
+    Guard: "Guard", Hilt: "Hilt", Stars: "Stars", Grip: "Grip",
     UpperLimb: "Upper Limb", LowerLimb: "Lower Limb", WeaponGlove: "Weapon Glove",
     LeftGauntlet: "Left Gauntlet", RightGauntlet: "Right Gauntlet",
     Gauntlet: "Gauntlet", Glove: "Glove", Rivet: "Rivet", Carapace: "Carapace",
@@ -399,6 +403,30 @@ function prettyName(type) {
 // Direct raw.githubusercontent URLs. cdn.warframestat.us 301-redirects there,
 // and hundreds of parallel redirects stall WebView2 image loads forever.
 const CDN_IMG = "https://raw.githubusercontent.com/wfcd/warframe-items/master/data/img/";
+
+// Canonical part images per slot class (user request): one image for all
+// blueprints, per-class chassis/systems/helmet/neuroptics and weapon parts,
+// with Prime variants — instead of every item requesting its own picture.
+const CANON_PART_IMG = {
+  Blueprint: ["blueprint.png", "blueprint.png"],
+  Chassis: ["GenericWarframeChassis.png", "GenericWarframePrimeChassis.png"],
+  Systems: ["GenericWarframeSystem.png", "GenericWarframePrimeSystem.png"],
+  Helmet: ["GenericWarframeHelmet.png", "GenericWarframePrimeHelmet.png"],
+  Neuroptics: ["GenericWarframeHelmet.png", "GenericWarframePrimeHelmet.png"],
+  Barrel: ["GenericGunBarrel.png", "GenericGunPrimeBarrel.png"],
+  Receiver: ["GenericGunReceiver.png", "GenericGunPrimeReceiver.png"],
+  Stock: ["GenericGunStock.png", "GenericGunPrimeStock.png"],
+  Blade: ["GenericWeaponBlade.png", "GenericWeaponPrimeBlade.png"],
+  Hilt: ["GenericWeaponHilt.png", "GenericWeaponPrimeHilt.png"],
+  Guard: ["GenericWeaponGuard.png", "GenericWeaponPrimeGuard.png"],
+};
+function canonPartIcon(token, prime, kind) {
+  if (kind !== "warframe" && kind !== "weapon") return "";
+  const m = CANON_PART_IMG[token];
+  if (!m) return "";
+  return `<img class="ico" loading="lazy" src="${CDN_IMG}${m[prime ? 1 : 0]}" alt="" `
+    + `onerror="this.remove()" referrerpolicy="no-referrer">`;
+}
 
 function meta(type) { return state.meta[type] || null; }
 
@@ -944,9 +972,12 @@ function setCardHtml(s, noteKey, hideBadge) {
               ? `<span class="qty">×${need}</span>`
               : ok && p.count > 1 ? `<span class="qty">×${fmt(p.count)}</span>` : "";
             const mark = ok ? "✓" : p.state === "owned" ? "◐" : p.state === "blueprint" ? "◻" : "·";
-            let label = p.itemType ? nameFor(p.itemType) : partLabel(p.token);
+            let label = partLabel(p.token) || (p.itemType ? nameFor(p.itemType) : "");
             if (/blueprint$/i.test(label)) label = partLabel("Blueprint");
-            return `<li class="${ok ? "p-owned" : p.state === "owned" ? "p-bp" : stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${iconHtml(p.itemType) || genericPartIcon(s, p)}<span class="txt">${esc(label)}</span>${count}</li>`;
+            const ico = canonPartIcon(p.token, s.prime, s.kind)
+              || iconHtml(p.itemType)
+              || genericPartIcon(s, p);
+            return `<li class="${ok ? "p-owned" : p.state === "owned" ? "p-bp" : stateClass[p.state]}" title="${esc(p.itemType || "")}"><span class="pm">${mark}</span>${ico}<span class="txt">${esc(label)}</span>${count}</li>`;
           })
           .join("");
         const res = (s.resources || []).length

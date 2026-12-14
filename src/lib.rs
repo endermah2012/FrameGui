@@ -150,9 +150,7 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport, xp_history: &std::collect
 /// in the list — the wishlist tracks everything, craftable or not.)
 const EXCLUDED_FRAMES: &[&str] = &[
     "Excalibur Prime",
-    "Voidrig",
     "Helminth",
-    "Bonewidow",
     "Follie",
     "Narin",
     "Temple",
@@ -180,6 +178,46 @@ const INTERNAL_TO_REAL: &[(&str, &str)] = &[
 
 /// Drop duplicate cards: internal codenames with a real twin, and exact
 /// name+prime duplicates (owned copy wins).
+/// Human-readable names for internal platform / part-assembly sets whose
+/// inventory itemTypes are raw codenames (kitgun platforms, necramech part
+/// blueprints). Fixes cryptic cards like «LotusModularSecondaryShotgun».
+fn rename_internal_sets(asm: &mut assembly::AssemblyReport) {
+    use assembly::SetKind;
+    for s in asm.sets.iter_mut() {
+        if let Some(oit) = s.owned_item_type.as_deref() {
+            // The game stores an assembled kitgun under the category
+            // platform item; mastery XP lives there too.
+            if oit.ends_with("/LotusModularSecondaryShotgun") {
+                s.kind = SetKind::Kitgun;
+                s.weapon_class = None;
+                s.name = "Kitgun (secondary)".to_string();
+                s.name_ru = Some("Китган (вторичный)".to_string());
+                s.stem = "KitgunSecondary".to_string();
+                continue;
+            }
+            if oit.ends_with("/LotusModularPrimaryShotgun") {
+                s.kind = SetKind::Kitgun;
+                s.weapon_class = None;
+                s.name = "Kitgun (primary)".to_string();
+                s.name_ru = Some("Китган (первичный)".to_string());
+                s.stem = "KitgunPrimary".to_string();
+                continue;
+            }
+        }
+        match s.stem.as_str() {
+            "ThanotechPart" => {
+                s.name = "Bone Widow Parts".to_string();
+                s.name_ru = Some("Костяная Вдова: детали".to_string());
+            }
+            "NecromechPart" => {
+                s.name = "Voidrig Parts".to_string();
+                s.name_ru = Some("Войдриг: детали".to_string());
+            }
+            _ => {}
+        }
+    }
+}
+
 pub fn dedupe_sets(asm: &mut assembly::AssemblyReport) {
     let names: std::collections::HashSet<String> =
         asm.sets.iter().map(|s| norm_key(&s.name)).collect();
@@ -335,6 +373,11 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
         // sections.
         if e.unique_name.to_lowercase().contains("/operator/") {
             kind = SetKind::Amp;
+            weapon_class = None;
+        }
+        // Necramechs ship in the Warframes DB but are robotic equipment.
+        if e.unique_name.contains("/EntratiMech/") {
+            kind = SetKind::Robot;
             weapon_class = None;
         }
 
@@ -678,6 +721,7 @@ pub fn load_state(cache_path: Option<&str>, key_hex: &str, iv_hex: &str) -> Resu
     enrich_sets(&mut asm, &inventory.xp_history);
     mark_alias_owned(&mut asm, &inventory);
     add_owned_only_sets(&mut asm, &inventory);
+    rename_internal_sets(&mut asm);
     dedupe_sets(&mut asm);
     Ok(GameState {
         inventory,
