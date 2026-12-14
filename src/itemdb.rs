@@ -306,10 +306,12 @@ impl ItemDb {
                     let ok_path = unique.starts_with("/Lotus/")
                         && ((class == CatalogClass::Warframe
                             || class == CatalogClass::Archwing)
-                            // Only the modular kitgun gear, never the rest of
-                            // the Misc DB (consumables, spectres, amp parts…).
+                            // Only the modular kitgun gear (Infested + Corpus
+                            // Solaris United sets), never the rest of the Misc
+                            // DB (consumables, spectres, amp parts…).
                             || (class == CatalogClass::KitgunPart
-                                && unique.contains("/InfKitGun/"))
+                                && (unique.contains("/InfKitGun/")
+                                    || unique.contains("/SUModular")))
                             // Real weapons; kitgun-class Misc entries are
                             // handled by the clause above, not this one.
                             || (class != CatalogClass::KitgunPart
