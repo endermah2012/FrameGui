@@ -132,6 +132,7 @@ const I18N = {
     m_left: "осталось {n} {u}",
     m_unit: "ОМ",
     m_mastered: "Освоено",
+    m_forma: "Формы",
     m_past: "Освоено ранее — ранг {r}/{max}",
     timer_ends: "до конца {t}",
     d: "д", h: "ч", m: "м", s: "с",
@@ -266,6 +267,7 @@ const I18N = {
     m_left: "{n} {u} left",
     m_unit: "MP",
     m_mastered: "Mastered",
+    m_forma: "Forma",
     m_past: "Mastered before — rank {r}/{max}",
     timer_ends: "ends in {t}",
     d: "d", h: "h", m: "m", s: "s",
@@ -298,7 +300,7 @@ const CATEGORY_RU = {
 };
 const CATEGORY_ORDER = [
   "Warframes", "Primary Weapons", "Secondary Weapons", "Melee",
-  "Sentinels", "Archwing",
+  "Sentinels", "Archwing", "Arch-Gun",
   "Operator Amps", "Robots",
 ];
 
@@ -314,6 +316,8 @@ const PART_LABELS = {
     WeaponGlove: "Оружие/перчатка", LeftGauntlet: "Левый наруч",
     RightGauntlet: "Правый наруч", Gauntlet: "Наруч", Glove: "Перчатка",
     Rivet: "Заклёпка", Carapace: "Панцирь",
+    Wings: "Крылья", Core: "Ядро", Avionics: "Авионика", Fuselage: "Фюзеляж",
+    Engines: "Двигатели",
   },
   en: {
     Blueprint: "Blueprint", Neuroptics: "Neuroptics", Chassis: "Chassis",
@@ -325,6 +329,8 @@ const PART_LABELS = {
     Gauntlet: "Gauntlet", Glove: "Glove", Rivet: "Rivet", Carapace: "Carapace",
     Cerebrum: "Cerebrum", Beacon: "Beacon", Head: "Head", Engine: "Engine",
     Disc: "Disc", String: "String", Limb: "Limb",
+    Wings: "Wings", Core: "Core", Avionics: "Avionics", Fuselage: "Fuselage",
+    Engines: "Engines",
   },
 };
 
@@ -746,7 +752,7 @@ function overLevelTable(itemType, frame) {
   return hit ? OVERLEVEL_WEAPON : null;
 }
 
-function masteryInfo(itemType, category, xp) {
+function masteryInfo(itemType, category, xp, formas) {
   const ty = norm(itemType);
   const necro = category === "Robots" || ty.includes("mechsuit") || ty.includes("necramech");
   const frame = FRAME_LIKE.has(category) ||
@@ -755,7 +761,7 @@ function masteryInfo(itemType, category, xp) {
   const points = frame ? 200 : 100;
   const curve = frame ? 1000 : 500;
   const over = necro ? OVERLEVEL_NECH : overLevelTable(itemType, frame);
-  const cap = over ? 40 : 30;
+  const cap = over ? 40 : frame ? 30 : 30 + 2 * Math.min(formas || 0, 5);
   const cum = (n) => (over && n > 30 ? over[n - 31] : curve * n * n);
   let rank = 0;
   for (let n = 1; n <= cap; n++) {
@@ -893,7 +899,8 @@ function sortBarHtml() {
 // Companion family from the localized name — drives the companion sub-tabs
 // (suits are tracked simply, gear and revivification components by craft).
 function petGroup(s) {
-  const n = s.nameRu || s.name || "";
+  // Display names may have the species stripped; the stem keeps it.
+  const n = `${s.nameRu || s.name || ""} ${s.stem || ""}`;
   const ty = (s.parts[0] && s.parts[0].itemType) || (s.resources[0] && s.resources[0].itemType) || "";
   if (s.kind === "sentinel") return "sentinels";
   if (/кубрау|kubrow/i.test(n)) return "kubrow";
@@ -936,6 +943,15 @@ function modularSub(s) {
   // group names used by the Infested set, so both vendors share sub-tabs.
   return m ? (m[1].endsWith("s") ? m[1] : m[1] + "s") : "";
 }
+// Pets incubated in the breeding pen (kubrow, kavat, helminth charger) are
+// «crafted» from gathered resources — no «not craftable» tag for them.
+const HIDE_NOCRAFT_TAGS = new Set(["kubrow", "kavats", "charger"]);
+
+// Fallback label for slots whose token has no translation: split camelCase.
+function humanize(tok) {
+  return tok.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
+
 const SUB_LABEL = {
   ru: { Tip: "Наконечники", Handle: "Рукояти", Balance: "Балансиры", Barrels: "Стволы", Clips: "Магазины", Handles: "Рукояти",
     Prisms: "Призмы", Scaffolds: "Каркасы", Braces: "Рукояти" },
@@ -948,12 +964,15 @@ function setCardHtml(s, noteKey, hideBadge) {
         // Owned sets also show whether the item itself is mastered.
         let masteryBadge = "";
         if (s.owned && s.ownedItemType) {
-          const mi = masteryInfo(
-            s.ownedItemType,
-            s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets"
-              : s.kind === "robot" ? "Robots" : s.kind === "archwing" ? "Archwing" : "",
-            s.xp ?? 0);
-          masteryBadge = mi.maxed
+          const cat = s.kind === "warframe" ? "Warframes" : s.kind === "sentinel" ? "Sentinels" : s.kind === "pet" ? "Pets"
+            : s.kind === "robot" ? "Robots" : s.kind === "archwing" ? "Archwing" : "";
+          const mi = masteryInfo(s.ownedItemType, cat, s.xp ?? 0, s.formas);
+          // Historically mastered items stay mastered even after a Forma
+          // reset dropped the stored XP back to zero.
+          const miPast = (s.masteredXp ?? 0) > 0
+            ? masteryInfo(s.ownedItemType, cat, s.masteredXp, s.formas)
+            : mi;
+          masteryBadge = (mi.maxed || miPast.maxed)
             ? `<span class="badge ok" title="${esc(t("m_mastered"))}">✓</span>`
             : `<span class="badge mastery-b" title="${esc(t("m_rank", { r: mi.rank, max: mi.cap }))} · ${esc(t("m_left", { n: fmt(mi.left), u: t("m_unit") }))}">${mi.rank}/${mi.cap}</span>`;
         } else if (!s.owned && s.masteredXp != null) {
@@ -968,6 +987,7 @@ function setCardHtml(s, noteKey, hideBadge) {
         }
         const badges = [
           s.owned ? `<span class="badge ok" title="${esc(t("badge_owned"))}">${BAG_SVG}</span>` : "",
+          s.formas ? `<span class="badge" title="${esc(t("m_forma"))}">⬡${s.formas}</span>` : "",
           masteryBadge,
           s.can_build ? `<span class="badge build">${esc(t("badge_build"))}</span>` : "",
           !s.owned && s.craftable === false && !hideBadge
@@ -987,6 +1007,7 @@ function setCardHtml(s, noteKey, hideBadge) {
             const mark = ok ? "✓" : p.state === "owned" ? "◐" : p.state === "blueprint" ? "◻" : "·";
             let label = partLabel(p.token) || (p.itemType ? nameFor(p.itemType) : "");
             if (/blueprint$/i.test(label)) label = partLabel("Blueprint");
+            if (!label) label = humanize(p.token);
             const ico = canonPartIcon(p.token, s.prime, s.kind)
               || iconHtml(p.itemType)
               || genericPartIcon(s, p);
@@ -1126,7 +1147,7 @@ function renderAssembly() {
               let nk = noteKey;
               if (key === "kavats" && /венари|venari/i.test(s.nameRu || s.name || "")) nk = "note_khora";
               if (key === "sentinels" && /prisma|призма/i.test(s.nameRu || s.name || "")) nk = "note_baro";
-              return setCardHtml(s, nk);
+              return setCardHtml(s, nk, HIDE_NOCRAFT_TAGS.has(key));
             })
             .join("")}</div>`;
         }
@@ -1140,7 +1161,10 @@ function renderAssembly() {
     const subs = [];
     if (g.key === "zaw" || g.key === "kitgun" || g.key === "amp") {
       const mainSeg = g.key === "zaw" ? "Tip" : g.key === "amp" ? "Prisms" : "Barrels";
-      mainSets = sets.filter((s) => modularSub(s) === mainSeg);
+      mainSets = sets.filter((s) => {
+        const seg = modularSub(s);
+        return seg === mainSeg || seg === "";
+      });
       const bySub = new Map();
       for (const s of sets) {
         const seg = modularSub(s);

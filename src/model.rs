@@ -40,6 +40,10 @@ pub struct OwnedItem {
     pub item_type: Option<String>,
     #[serde(rename = "xp", alias = "XP", default)]
     pub xp: Option<u64>,
+    /// Installed Forma slots (each installation resets rank and raises the
+    /// max rank of weapons by two, up to 40).
+    #[serde(rename = "polarized", alias = "Polarized", default)]
+    pub polarized: Option<u64>,
     #[serde(rename = "upgradeVer", alias = "UpgradeVer", default)]
     pub upgrade_ver: Option<u64>,
     #[serde(rename = "infestation", alias = "InfestationDate", default)]
@@ -113,6 +117,7 @@ const EQUIPMENT_CATEGORIES: &[(&str, &str)] = &[
     ("Shotguns", "Primary Weapons"),
     ("Melee", "Melee"),
     ("Sentinels", "Sentinels"),
+    ("SpaceGuns", "Arch-Gun"),
     // Pets level and masterate together with sentinels — one category.
     // Sentinel weapons are deliberately NOT tracked: they level with their
     // companion and only add noise.

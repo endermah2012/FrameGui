@@ -24,7 +24,7 @@ const PART_TOKENS: &[&str] = &[
     "UpperLimb", "LowerLimb", "WeaponGlove", "LeftGauntlet", "RightGauntlet", "Receiver",
     "Barrel", "Stock", "Blade", "Handle", "Link", "Guard", "Hilt", "Stars", "Grip", "Limb",
     "String", "Disc", "Engine", "Cerebrum", "Systems", "Chassis", "Helmet", "Beacon",
-    "Gauntlet", "Glove", "Rivet", "Carapace", "Neuroptics", "Head",
+    "Gauntlet", "Glove", "Rivet", "Carapace", "Neuroptics", "Head", "Wings", "Core",
 ];
 
 /// Tokens that mean a melee-style weapon (vs. a gun).
@@ -171,6 +171,8 @@ pub struct AssemblySet {
     /// Mastery XP of an item the player mastered in the past but no longer
     /// owns (from XPInfo) — lets the UI highlight historical progress.
     pub mastered_xp: Option<u64>,
+    /// Installed Forma count of the owned finished item, when known.
+    pub formas: Option<u32>,
     /// All slots of this set, in canonical order.
     pub parts: Vec<PartSlot>,
 }
@@ -422,6 +424,82 @@ pub const GUN_SLOTS: &[&str] = &["Blueprint", "Barrel", "Receiver", "Stock"];
 pub const MELEE_SLOTS: &[&str] = &["Blueprint", "Blade", "Handle"];
 
 /// Analyze the decrypted WorldState root.
+/// Full landing craft roster: every ship with its three buildable parts.
+/// Ship parts live outside the weapon DB, so the list is fixed here; slot
+/// states come from the player's crafted parts and blueprints.
+pub fn add_landing_craft_sets(
+    asm: &mut AssemblyReport,
+    root: &serde_json::Map<String, serde_json::Value>,
+) {
+    const SHIPS: &[(&str, &[&str])] = &[
+        ("BlueSky", &["BlueSkyAvionicsComponent", "BlueSkyEnginesComponent", "BlueSkyFuselageComponent"]),
+        ("Gyroscope", &["GyroscopeAvionicsComponent", "GyroscopeEnginesComponent", "GyroscopeFuselageComponent"]),
+        ("Mantys", &["MantysStarChartComponent", "MantysPowerCoreComponent", "MantysExoskeletonComponent"]),
+        ("Nora", &["NoraShipAvionicsComponent", "NoraShipEnginesComponent", "NoraShipFuselageComponent"]),
+        ("Zariman", &["ZarimanShipAvionicsComponent", "ZarimanShipEnginesComponent", "ZarimanShipFuselageComponent"]),
+    ];
+    const TOKENS: &[&str] = &["Avionics", "Engines", "Fuselage"];
+    let mut built: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut bps: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let tail = |ty: &str| ty.rsplit('/').next().unwrap_or(ty).to_string();
+    if let Some(arr) = root.get("MiscItems").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(ty) = item.get("ItemType").and_then(|v| v.as_str()) {
+                built.insert(tail(ty));
+            }
+        }
+    }
+    if let Some(arr) = root.get("Recipes").and_then(|v| v.as_array()) {
+        for item in arr {
+            if let Some(ty) = item.get("ItemType").and_then(|v| v.as_str()) {
+                let t = tail(ty);
+                bps.insert(t.strip_suffix("Blueprint").unwrap_or(&t).to_string());
+            }
+        }
+    }
+    for (ship, comps) in SHIPS {
+        if asm.sets.iter().any(|s| s.stem == *ship) {
+            continue;
+        }
+        let mut parts = Vec::new();
+        for (tok, comp) in TOKENS.iter().zip(comps.iter()) {
+            let unique = format!("/Lotus/Types/Recipes/LandingCraftRecipes/{ship}/{comp}");
+            let state = if built.contains(*comp) {
+                PartState::Owned
+            } else if bps.contains(*comp) {
+                PartState::Blueprint
+            } else {
+                PartState::Missing
+            };
+            parts.push(PartSlot {
+                token: tok.to_string(),
+                state,
+                count: 0,
+                need: 1,
+                item_type: Some(unique),
+            });
+        }
+        asm.sets.push(AssemblySet {
+            kind: SetKind::Other,
+            name: ship.to_string(),
+            stem: ship.to_string(),
+            prime: false,
+            owned: false,
+            owned_item_type: None,
+            xp: None,
+            name_ru: None,
+            pic: None,
+            can_build: false,
+            craftable: true,
+            resources: Vec::new(),
+            mastered_xp: None,
+            formas: None,
+            weapon_class: None,
+            parts,
+        });
+    }
+}
+
 pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyReport {
     let mut groups: std::collections::BTreeMap<(String, bool, SetKind), Group> =
         std::collections::BTreeMap::new();
@@ -521,7 +599,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
 
     // Last segments of finished items in the equipment arrays (entries that
     // carry an ItemId). Compared exactly, so "Frost" never matches "FrostPrime".
-    let mut owned_names: std::collections::HashMap<String, (String, Option<u64>)> =
+    let mut owned_names: std::collections::HashMap<String, (String, Option<u64>, Option<u64>)> =
         std::collections::HashMap::new();
     let mut owned_uniques: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (_, v) in root.iter() {
@@ -534,9 +612,10 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             owned_uniques.insert(ty.to_string());
             if let Some(last) = ty.rsplit('/').next() {
                 let xp = item.get("XP").and_then(|v| v.as_u64());
+                let pol = item.get("Polarized").and_then(|v| v.as_u64());
                 owned_names
                     .entry(last.to_lowercase())
-                    .or_insert_with(|| (ty.to_string(), xp));
+                    .or_insert_with(|| (ty.to_string(), xp, pol));
             }
         }
     }
@@ -603,8 +682,9 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
             stem: g.display_stem.clone(),
             prime: *prime,
             owned,
-            owned_item_type: owned_info.map(|(t, _)| t.clone()),
-            xp: owned_info.and_then(|(_, x)| *x),
+            owned_item_type: owned_info.map(|(t, _, _)| t.clone()),
+            xp: owned_info.and_then(|(_, x, _)| *x),
+            formas: owned_info.and_then(|(_, _, p)| p.map(|v| v as u32)),
             name_ru: None,
             pic: None,
             can_build,
@@ -616,7 +696,7 @@ pub fn analyze(root: &serde_json::Map<String, serde_json::Value>) -> AssemblyRep
                     .slots
                     .values()
                     .filter_map(|(_, _, ty)| ty.as_deref())
-                    .chain(owned_info.map(|(t, _)| t.as_str()).into_iter());
+                    .chain(owned_info.map(|(t, _, _)| t.as_str()).into_iter());
                 weapon_class(paths, &g.tokens)
             })
             .flatten(),

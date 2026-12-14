@@ -29,7 +29,7 @@ pub fn enrich_sets(asm: &mut assembly::AssemblyReport, xp_history: &std::collect
     for s in &mut asm.sets {
         // Historical mastery: items the player built and levelled in the past
         // but no longer owns still show up via XPInfo.
-        if s.mastered_xp.is_none() && !s.owned {
+        if s.mastered_xp.is_none() {
             let u = s
                 .owned_item_type
                 .clone()
@@ -186,6 +186,12 @@ fn rename_internal_sets(asm: &mut assembly::AssemblyReport) {
     use assembly::SetKind;
     for s in asm.sets.iter_mut() {
         if let Some(oit) = s.owned_item_type.as_deref() {
+            // The training amp is handed out whole by The Quills («Пылинка»).
+            if oit.ends_with("/OperatorTrainingAmpWeapon") {
+                s.name = "Mote Amp".to_string();
+                s.name_ru = Some("Пылинка".to_string());
+                continue;
+            }
             // The game stores an assembled kitgun under the category
             // platform item; mastery XP lives there too.
             if oit.ends_with("/LotusModularSecondaryShotgun") {
@@ -204,6 +210,41 @@ fn rename_internal_sets(asm: &mut assembly::AssemblyReport) {
                 s.stem = "KitgunPrimary".to_string();
                 continue;
             }
+        }
+    }
+}
+
+/// Pet names carry the species as a suffix («Чеса кубрау») or prefix
+/// («Кават: Адарза»); the sub-tabs already say the species, so strip it from
+/// the display names to keep the roster uniform.
+fn normalize_pet_names(asm: &mut assembly::AssemblyReport) {
+    for s in asm.sets.iter_mut() {
+        if s.kind != assembly::SetKind::Pet {
+            continue;
+        }
+        for suffix in [" Kubrow", " Kavat"] {
+            if let Some((head, _)) = s.name.rsplit_once(suffix) {
+                if !head.is_empty() {
+                    s.name = head.to_string();
+                }
+            }
+        }
+        if let Some(ru) = s.name_ru.clone() {
+            let mut r = ru.clone();
+            let lower = r.to_lowercase();
+            for suf in [" кубрау", " кават"] {
+                if lower.ends_with(suf) {
+                    r = r[..r.len() - suf.len()].to_string();
+                    break;
+                }
+            }
+            for pre in ["Кубрау: ", "Кават: "] {
+                if let Some(rest) = r.strip_prefix(pre) {
+                    r = rest.to_string();
+                    break;
+                }
+            }
+            s.name_ru = Some(r);
         }
     }
 }
@@ -407,13 +448,8 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             CatalogClass::ArchMelee => Some("archmelee".to_string()),
         };
         // Operator gear (amps) is mislisted in some weapon DBs — the game
-        // path is authoritative. Drifter's own pistol/melee are real
-        // weapons though, so their paths are excluded.
-        let lu = e.unique_name.to_lowercase();
-        if lu.contains("/operator/")
-            && !lu.contains("/operator/pistols/")
-            && !lu.contains("/operator/melee/")
-        {
+        // path is authoritative: Sirocco & Rumblejack are the Drifter's amps.
+        if e.unique_name.to_lowercase().contains("/operator/") {
             kind = SetKind::Amp;
             weapon_class = None;
         }
@@ -556,6 +592,7 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             craftable,
             resources,
             mastered_xp: None,
+            formas: None,
             parts,
         });
     }
@@ -584,6 +621,7 @@ pub fn add_missing_sets(asm: &mut assembly::AssemblyReport) {
             craftable: true,
             resources: Vec::new(),
             mastered_xp: None,
+            formas: None,
             parts: Vec::<PartSlot>::new(),
         });
     }
@@ -654,6 +692,7 @@ pub fn add_owned_only_sets(asm: &mut assembly::AssemblyReport, inv: &model::Inve
         // not collectible items — never card them with raw codename strings.
         if kind == SetKind::Amp && meta.is_none()
             && (last.contains("Training") || last.ends_with("AmpWeapon"))
+            && last != "OperatorTrainingAmpWeapon"
         {
             continue;
         }
@@ -674,6 +713,7 @@ pub fn add_owned_only_sets(asm: &mut assembly::AssemblyReport, inv: &model::Inve
             craftable: false,
             resources: Vec::new(),
             mastered_xp: None,
+            formas: e.item.polarized.map(|v| v as u32),
             parts: Vec::<PartSlot>::new(),
         });
         covered.insert(ty.to_lowercase());
@@ -769,10 +809,25 @@ pub fn load_state(cache_path: Option<&str>, key_hex: &str, iv_hex: &str) -> Resu
     asm.sets.retain(|s| {
         !s.stem.starts_with("ChromaBeacon")
             && !s.stem.contains("Catalyst")
+            && !s.stem.to_lowercase().contains("skin")
             && s.stem != "ThanotechPart"
             && s.stem != "NecromechPart"
+            // Per-component landing craft fragments are superseded by the
+            // whole-ship cards added above.
+            && ![
+                "ZarimanShipAvionics",
+                "ZarimanShipEngines",
+                "ZarimanShipFuselage",
+                "MantysExoskeleton",
+                "MantysPower",
+            ]
+            .contains(&s.stem.as_str())
     });
+    // Whole landing craft cards after fragment cleanup, so owned fragments
+    // don't suppress the ship they belong to.
+    assembly::add_landing_craft_sets(&mut asm, root_obj);
     rename_internal_sets(&mut asm);
+    normalize_pet_names(&mut asm);
     dedupe_sets(&mut asm);
     normalize_warframe_slots(&mut asm);
     Ok(GameState {
